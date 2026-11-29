@@ -1,9 +1,13 @@
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+
 from better_breeding.ark_export import parse_export
 from better_breeding.database import CreatureDatabase
 from better_breeding.portraits import render_portrait
+from better_breeding.watcher import ExportWatcher
+from PySide6.QtCore import QCoreApplication
 from PIL import Image
 
 SAMPLE = """[Dino Data]
@@ -51,12 +55,21 @@ def test_parse_export():
     assert dino.name == "Test Ptera"
     assert dino.level == 45
     assert dino.sex == "Female"
+    assert dino.neutered is False
     assert dino.stats["Health"] > 416
     assert dino.stats["Food"] == 2484
     assert dino.colors[1]["hex"] == "#FFB795"
     assert dino.colors[1]["linear_rgba"][:3] == [1.0, 0.475, 0.3]
     assert dino.mutations_male == 1
     assert dino.ancestry["DinoAncestorsCount"] == "2"
+
+def test_rejects_non_ark_ini():
+    try:
+        parse_export("[Other]\nName=Not a dino")
+    except ValueError as exc:
+        assert "Not an ARK export" in str(exc)
+    else:
+        raise AssertionError("Non-ARK INI should be rejected")
 
 def test_database_persists_and_deduplicates(tmp_path):
     creature = parse_export(SAMPLE, "ptera.ini")
@@ -69,6 +82,52 @@ def test_database_persists_and_deduplicates(tmp_path):
     assert second.get(creature_id)["species"] == "Ptera"
     _, changed_again = second.upsert(creature, "ptera.ini")
     assert changed_again is False
+
+def test_database_updates_same_identity(tmp_path):
+    db = CreatureDatabase(tmp_path / "creatures.db")
+    first = parse_export(SAMPLE, "ptera.ini")
+    db.upsert(first, "ptera.ini")
+    updated = parse_export(SAMPLE.replace("CharacterLevel=45", "CharacterLevel=46"), "ptera.ini")
+    creature_id, changed = db.upsert(updated, "ptera.ini")
+    assert changed is True
+    assert db.count() == 1
+    assert db.get(creature_id)["level"] == 46
+
+def test_missing_ids_do_not_collide(tmp_path):
+    db = CreatureDatabase(tmp_path / "creatures.db")
+    no_ids = SAMPLE.replace("DinoID1=102969132\n", "").replace("DinoID2=223517667\n", "")
+    first = parse_export(no_ids, "first.ini")
+    second = parse_export(no_ids.replace("TamedName=Test Ptera", "TamedName=Other Ptera"), "second.ini")
+    db.upsert(first, "first.ini")
+    db.upsert(second, "second.ini")
+    assert db.count() == 2
+
+def test_watcher_waits_for_stable_file_and_set_folder_does_not_scan(tmp_path):
+    app = QCoreApplication.instance() or QCoreApplication([])
+    folder = tmp_path / "exports"
+    folder.mkdir()
+    export = folder / "creature.ini"
+    export.write_text(SAMPLE, encoding="utf-8")
+    watcher = ExportWatcher(folder, interval_ms=100000)
+    found = []
+    watcher.discovered.connect(found.append)
+    watcher.scan()
+    assert found == []
+    watcher.scan()
+    assert found == [str(export.resolve())]
+    watcher.scan()
+    assert len(found) == 1
+    new_folder = tmp_path / "other"
+    new_folder.mkdir()
+    (new_folder / "existing.ini").write_text(SAMPLE, encoding="utf-8")
+    watcher.set_folder(new_folder)
+    assert len(found) == 1
+    watcher.scan()
+    assert len(found) == 1
+    watcher.scan()
+    assert len(found) == 2
+    watcher.stop()
+    del app
 
 def test_portrait_renderer_applies_region_zero_mask(tmp_path):
     base = Image.new("RGBA", (4, 2), (128, 128, 128, 255))
