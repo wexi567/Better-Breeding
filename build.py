@@ -3,10 +3,10 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-SPECS = ROOT / "build" / "specs"
-SPECS.mkdir(parents=True, exist_ok=True)
 
 def run_pyinstaller(script, name, distpath, workpath, specpath, extra=()):
+    for relative in (distpath, workpath, specpath):
+        (ROOT / relative).mkdir(parents=True, exist_ok=True)
     command = [
         sys.executable, "-m", "PyInstaller",
         str(ROOT / script),
@@ -38,7 +38,6 @@ run_pyinstaller(
     "build/specs/launcher",
 )
 
-(ROOT / "dist" / "app").mkdir(parents=True, exist_ok=True)
 (ROOT / "dist" / "app" / "VERSION").write_text(
     (ROOT / "VERSION").read_text(encoding="utf-8"),
     encoding="utf-8",
