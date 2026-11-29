@@ -57,4 +57,4 @@ class CreatureDatabase:
             return dict(row) if row else None
     def count(self):
         with self.connect() as con:
-            return self.connect().execute("SELECT COUNT(*) FROM creatures").fetchone()[0]
+            return con.execute("SELECT COUNT(*) FROM creatures").fetchone()[0]
