@@ -53,7 +53,8 @@ def test_parse_export():
     assert dino.sex == "Female"
     assert dino.stats["Health"] > 416
     assert dino.stats["Food"] == 2484
-    assert dino.colors[1]["hex"] == "#FF794C"
+    assert dino.colors[1]["hex"] == "#FFB795"
+    assert dino.colors[1]["linear_rgba"][:3] == [1.0, 0.475, 0.3]
     assert dino.mutations_male == 1
     assert dino.ancestry["DinoAncestorsCount"] == "2"
 

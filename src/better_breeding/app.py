@@ -357,7 +357,7 @@ class MainWindow(QMainWindow):
             if color:
                 label.setText(color["hex"])
                 label.setStyleSheet(f'background:{color["hex"]};color:#101318;border:1px solid #657080;border-radius:6px;font-weight:600;')
-                label.setToolTip(f'Region {i} • {color["hex"]} • exported RGBA: {color["rgba"]}')
+                label.setToolTip(f'Region {i} • {color["hex"]} • sRGB: {color["rgba"]} • source linear RGBA: {color.get("linear_rgba", color["rgba"])}')
             else:
                 label.setText("—")
                 label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
