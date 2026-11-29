@@ -138,6 +138,7 @@ class MainWindow(QMainWindow):
         actions.addWidget(self.button("Import files", self.import_files))
         actions.addWidget(self.button("Import folder", self.import_folder))
         actions.addWidget(self.button("Export CSV", self.export_csv))
+        actions.addWidget(self.button("Export JSON", self.export_json))
         actions.addWidget(self.button("Settings", self.settings_dialog))
         outer.addLayout(actions)
         split = QSplitter(Qt.Horizontal)
@@ -275,7 +276,37 @@ class MainWindow(QMainWindow):
         self.save_settings()
         if self.watcher:
             self.watcher.stop()
-        self.configure_watcher()
+            self.watcher.set_folder(folder)
+            if self.settings.get("auto_import") and folder:
+                self.watcher.start()
+        else:
+            self.configure_watcher()
+
+    def export_json(self):
+        rows = self.db.list(self.search.text())
+        if not rows:
+            QMessageBox.information(self, "Export JSON", "The current library filter has no creatures.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export complete creature library", "BetterBreeding-library.json",
+            "JSON files (*.json)"
+        )
+        if not path:
+            return
+        try:
+            creatures = []
+            for row in rows:
+                item = dict(row)
+                item["payload"] = json.loads(item.pop("payload_json"))
+                item["stats"] = json.loads(item.pop("stats_json"))
+                item["colors"] = json.loads(item.pop("colors_json"))
+                item["ancestry"] = json.loads(item.pop("ancestry_json"))
+                creatures.append(item)
+            payload = {"format": "better-breeding-library", "version": __version__, "creatures": creatures}
+            Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.status.setText(f"Exported {len(rows)} creatures to JSON")
+        except OSError as exc:
+            QMessageBox.warning(self, "JSON export failed", str(exc))
 
     def export_csv(self):
         rows = self.db.list(self.search.text())
@@ -337,12 +368,22 @@ class MainWindow(QMainWindow):
                 self.table.setItem(r, c, item)
             if select_id and row["id"] == select_id:
                 self.table.selectRow(r)
-        if not rows:
+        if not rows or (not select_id and not self.table.selectionModel().selectedRows()):
             self.clear_detail()
 
     def clear_detail(self):
+        self._portrait_request_id = None
         self.detail_title.setText("Select a creature")
         self.detail_sub.setText("Import an ARK export to begin.")
+        self.portrait.clear()
+        self.portrait.setText("Species portrait not installed")
+        self.stats_text.clear()
+        self.ancestry_text.clear()
+        self.raw_text.clear()
+        for index, label in enumerate(self.color_labels):
+            label.setText("—")
+            label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
+            label.setToolTip(f"Region {index}")
 
 
     def apply_portrait_result(self, creature_id, image_bytes, message):
