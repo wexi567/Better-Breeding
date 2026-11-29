@@ -86,8 +86,10 @@ def ensure_species_images(tag: str, species: str, blueprint: str = ""):
         mask_bytes = _request(RAW + quote(mask_name))
         base_path.write_bytes(base_bytes)
         mask_path.write_bytes(mask_bytes)
-        (CACHE / "LICENSE.txt").write_text(
-            "Species images and color masks downloaded from https://github.com/arkutils/species-images\\n"
-            "Repository license: MIT. See the upstream LICENSE file for full terms.\\n",
-            encoding="utf-8")
+        license_path = CACHE / "LICENSE.txt"
+        if not license_path.exists():
+            try:
+                license_path.write_bytes(_request("https://raw.githubusercontent.com/arkutils/species-images/main/LICENSE"))
+            except Exception:
+                license_path.write_text("Species images and masks from arkutils/species-images; upstream license: MIT.", encoding="utf-8")
     return base_path, mask_path
