@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, sys
+import csv, json, sys
 from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
@@ -75,7 +75,8 @@ class MainWindow(QMainWindow):
         try:
             return json.loads(self.settings_path.read_text(encoding="utf-8"))
         except Exception:
-            return {"watch_folder": default_export_folder(), "auto_import": False}
+            folder = default_export_folder()
+            return {"watch_folder": folder, "auto_import": bool(folder)}
 
     def save_settings(self):
         APP_DIR.mkdir(parents=True, exist_ok=True)
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow):
         actions.addWidget(paste)
         actions.addWidget(self.button("Import files", self.import_files))
         actions.addWidget(self.button("Import folder", self.import_folder))
+        actions.addWidget(self.button("Export CSV", self.export_csv))
         actions.addWidget(self.button("Settings", self.settings_dialog))
         outer.addLayout(actions)
         split = QSplitter(Qt.Horizontal)
@@ -248,6 +250,25 @@ class MainWindow(QMainWindow):
         if self.watcher:
             self.watcher.stop()
         self.configure_watcher()
+
+    def export_csv(self):
+        rows = self.db.list(self.search.text())
+        if not rows:
+            QMessageBox.information(self, "Export CSV", "The current library filter has no creatures.")
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export creature library", "BetterBreeding-library.csv", "CSV files (*.csv)")
+        if not path:
+            return
+        fields = ["species", "name", "level", "sex", "imprint", "mutations_male", "mutations_female", "identity", "stats_json", "colors_json", "ancestry_json", "source_file", "imported_at"]
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+                writer.writeheader()
+                for row in rows:
+                    writer.writerow(row)
+            self.status.setText(f"Exported {len(rows)} creatures to CSV")
+        except OSError as exc:
+            QMessageBox.warning(self, "CSV export failed", str(exc))
 
     def settings_dialog(self):
         dialog = QDialog(self)
