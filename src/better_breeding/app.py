@@ -1,7 +1,7 @@
 from __future__ import annotations
 import csv, json, sys
 from pathlib import Path
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QPixmap
 from io import BytesIO
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget)
@@ -57,6 +57,30 @@ class ImportDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+
+class PortraitWorker(QThread):
+    completed = Signal(int, object, str)
+    def __init__(self, creature_id, tag, species, blueprint, colors, parent=None):
+        super().__init__(parent)
+        self.creature_id, self.tag, self.species = creature_id, tag, species
+        self.blueprint, self.colors = blueprint, colors
+    def run(self):
+        try:
+            art = ensure_species_images(self.tag, self.species, self.blueprint)
+            if not art:
+                self.completed.emit(self.creature_id, None, "No ASA portrait found for this species")
+                return
+            image = render_portrait(art[0], art[1], self.colors)
+            if image is None:
+                self.completed.emit(self.creature_id, None, "Portrait rendering unavailable")
+                return
+            buffer = BytesIO()
+            image.save(buffer, format="PNG")
+            self.completed.emit(self.creature_id, buffer.getvalue(), "")
+        except Exception as exc:
+            self.completed.emit(self.creature_id, None, "Portrait unavailable — " + str(exc))
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -64,6 +88,8 @@ class MainWindow(QMainWindow):
         self.settings_path = APP_DIR / "settings.json"
         self.settings = self.load_settings()
         self.watcher = None
+        self._portrait_request_id = None
+        self._portrait_workers = []
         self.setWindowTitle("Better Breeding")
         self.resize(1320, 820)
         self.setMinimumSize(980, 650)
@@ -318,6 +344,24 @@ class MainWindow(QMainWindow):
         self.detail_title.setText("Select a creature")
         self.detail_sub.setText("Import an ARK export to begin.")
 
+
+    def apply_portrait_result(self, creature_id, image_bytes, message):
+        if creature_id != self._portrait_request_id:
+            return
+        if image_bytes:
+            pixmap = QPixmap()
+            if pixmap.loadFromData(image_bytes, "PNG"):
+                self.portrait.setPixmap(pixmap)
+                self.portrait.setText("")
+                return
+            message = "Downloaded portrait could not be decoded"
+        self.portrait.setPixmap(QPixmap())
+        self.portrait.setText(message or "Portrait unavailable")
+
+    def _cleanup_portrait_worker(self, worker):
+        if worker in self._portrait_workers:
+            self._portrait_workers.remove(worker)
+
     def show_selected(self):
         selected = self.table.selectionModel().selectedRows()
         if not selected:
@@ -330,28 +374,15 @@ class MainWindow(QMainWindow):
         self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
         self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {data["sex"]}  ·  ID {data["identity"]}')
         colors = json.loads(data["colors_json"])
-        try:
-            tag = payload.get("species_tag", "")
-            blueprint = payload.get("species_path", "")
-            art = ensure_species_images(tag, data["species"], blueprint)
-            if art:
-                image = render_portrait(art[0], art[1], colors)
-                if image:
-                    buffer = BytesIO()
-                    image.save(buffer, format="PNG")
-                    pixmap = QPixmap()
-                    pixmap.loadFromData(buffer.getvalue(), "PNG")
-                    self.portrait.setPixmap(pixmap)
-                    self.portrait.setText("")
-                else:
-                    self.portrait.setPixmap(QPixmap())
-                    self.portrait.setText("Portrait rendering unavailable")
-            else:
-                self.portrait.setPixmap(QPixmap())
-                self.portrait.setText("No ASA portrait found for this species")
-        except Exception as exc:
-            self.portrait.setPixmap(QPixmap())
-            self.portrait.setText("Portrait unavailable — " + str(exc))
+        self._portrait_request_id = data["id"]
+        self.portrait.setPixmap(QPixmap())
+        self.portrait.setText("Loading species portrait…")
+        worker = PortraitWorker(data["id"], payload.get("species_tag", ""), data["species"],
+                                payload.get("species_path", ""), colors, self)
+        self._portrait_workers.append(worker)
+        worker.completed.connect(self.apply_portrait_result)
+        worker.finished.connect(lambda w=worker: self._cleanup_portrait_worker(w))
+        worker.start()
         for i, label in enumerate(self.color_labels):
             color = colors.get(str(i))
             if color:
