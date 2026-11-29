@@ -5,10 +5,10 @@ A Windows desktop companion for ARK: Survival Ascended. Import exported creature
 ## Implemented in the first development build
 - Paste ARK Export Dino INI text.
 - Import one or many INI files or an entire folder.
-- Live monitoring of DinoExports; newly created or changed exports are imported automatically. Monitoring starts by default when the standard Steam path is detected and can be configured in Settings.
+- Live monitoring of DinoExports; new or changed exports are imported after the file remains stable across multiple scans. Monitoring starts by default when the standard Steam path is detected and can be configured in Settings.
 - Persistent SQLite library under %LOCALAPPDATA%/BetterBreeding, outside the install folder.
 - Search, stats, six color swatches, mutation counters, ancestry data and original raw export.
-- CSV export of the filtered creature library.
+- CSV and complete JSON export of the filtered creature library.
 - Dark minimalist UI.
 - On-demand ASA species portrait download from the community species-images dataset, with six RGB/CMY color-mask channels applied to exported ColorSet values. Portraits are cached locally.
 - Separate launcher checks the public GitHub continuous release and updates the app without touching the local database.
