@@ -2,11 +2,15 @@ from __future__ import annotations
 import json, sys
 from pathlib import Path
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+from io import BytesIO
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export
 from better_breeding.database import CreatureDatabase, APP_DIR
 from better_breeding.watcher import ExportWatcher
+from better_breeding.species_images import ensure_species_images
+from better_breeding.portraits import render_portrait
 
 DARK = """
 QWidget { background:#111318; color:#E7EAF0; font-family:'Segoe UI'; font-size:10pt; }
@@ -305,6 +309,28 @@ class MainWindow(QMainWindow):
         self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
         self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {data["sex"]}  ·  ID {data["identity"]}')
         colors = json.loads(data["colors_json"])
+        try:
+            tag = payload.get("species_tag", "")
+            blueprint = payload.get("species_path", "")
+            art = ensure_species_images(tag, data["species"], blueprint)
+            if art:
+                image = render_portrait(art[0], art[1], colors)
+                if image:
+                    buffer = BytesIO()
+                    image.save(buffer, format="PNG")
+                    pixmap = QPixmap()
+                    pixmap.loadFromData(buffer.getvalue(), "PNG")
+                    self.portrait.setPixmap(pixmap)
+                    self.portrait.setText("")
+                else:
+                    self.portrait.setPixmap(QPixmap())
+                    self.portrait.setText("Portrait rendering unavailable")
+            else:
+                self.portrait.setPixmap(QPixmap())
+                self.portrait.setText("No ASA portrait found for this species")
+        except Exception as exc:
+            self.portrait.setPixmap(QPixmap())
+            self.portrait.setText("Portrait unavailable — " + str(exc))
         for i, label in enumerate(self.color_labels):
             color = colors.get(str(i))
             if color:
