@@ -2,6 +2,9 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 from better_breeding.ark_export import parse_export
+from better_breeding.database import CreatureDatabase
+from better_breeding.portraits import render_portrait
+from PIL import Image
 
 SAMPLE = """[Dino Data]
 DinoID1=102969132
@@ -15,6 +18,7 @@ TamedName=Test Ptera
 ImprinterName=Breeder
 RandomMutationsMale=1
 RandomMutationsFemale=2
+BabyAge=1.000000
 CharacterLevel=45
 DinoImprintingQuality=0.75
 
@@ -25,10 +29,20 @@ ColorSet[1]=(R=1.000000,G=0.475000,B=0.300000,A=0.000000)
 [Max Character Status Values]
 Health=416.049988
 Stamina=195.000000
+Torpidity=437.299988
+Oxygen=360.000000
+food=2484.000000
+Water=100.000000
+Temperature=0.000000
+Weight=122.400002
 Melee Damage=1.485000
+Movement Speed=0.350000
+Fortitude=0.000000
+Crafting Skill=0.000000
 
 [Dino Ancestry]
 DinoAncestorsCount=2
+DinoAncestorsMale=0
 """
 
 def test_parse_export():
@@ -38,5 +52,32 @@ def test_parse_export():
     assert dino.level == 45
     assert dino.sex == "Female"
     assert dino.stats["Health"] > 416
+    assert dino.stats["Food"] == 2484
     assert dino.colors[1]["hex"] == "#FF794C"
     assert dino.mutations_male == 1
+    assert dino.ancestry["DinoAncestorsCount"] == "2"
+
+def test_database_persists_and_deduplicates(tmp_path):
+    creature = parse_export(SAMPLE, "ptera.ini")
+    db_path = tmp_path / "creatures.db"
+    db = CreatureDatabase(db_path)
+    creature_id, changed = db.upsert(creature, "ptera.ini")
+    assert changed is True
+    second = CreatureDatabase(db_path)
+    assert second.count() == 1
+    assert second.get(creature_id)["species"] == "Ptera"
+    _, changed_again = second.upsert(creature, "ptera.ini")
+    assert changed_again is False
+
+def test_portrait_renderer_applies_region_zero_mask(tmp_path):
+    base = Image.new("RGBA", (4, 2), (128, 128, 128, 255))
+    mask = Image.new("RGB", (4, 2), (0, 0, 0))
+    for x in range(2):
+        for y in range(2):
+            mask.putpixel((x, y), (255, 0, 0))
+    base_path, mask_path = tmp_path / "base.png", tmp_path / "mask.png"
+    base.save(base_path)
+    mask.save(mask_path)
+    result = render_portrait(base_path, mask_path, {0: {"rgba": [1.0, 0.0, 0.0, 1.0]}})
+    assert result.getpixel((0, 0)) == (128, 0, 0, 255)
+    assert result.getpixel((3, 0)) == (128, 128, 128, 255)
