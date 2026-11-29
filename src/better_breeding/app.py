@@ -1,0 +1,333 @@
+from __future__ import annotations
+import json, sys
+from pathlib import Path
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget)
+from better_breeding import __version__
+from better_breeding.ark_export import parse_export
+from better_breeding.database import CreatureDatabase, APP_DIR
+from better_breeding.watcher import ExportWatcher
+
+DARK = """
+QWidget { background:#111318; color:#E7EAF0; font-family:'Segoe UI'; font-size:10pt; }
+QMainWindow { background:#0D0F13; }
+QFrame#Panel { background:#181C24; border:1px solid #292F3A; border-radius:10px; }
+QLabel#Muted { color:#8C96A8; }
+QLabel#Heading { color:#F3F5F8; font-size:15pt; font-weight:600; }
+QPushButton { background:#242B36; border:1px solid #343D4B; border-radius:7px; padding:8px 13px; }
+QPushButton:hover { background:#303A49; border-color:#58677C; }
+QPushButton#Primary { background:#2878D0; border:0; color:white; font-weight:600; }
+QPushButton#Primary:hover { background:#368BE8; }
+QLineEdit, QTextEdit { background:#0F1218; border:1px solid #303846; border-radius:7px; padding:8px; selection-background-color:#2878D0; }
+QTableWidget { background:#141820; alternate-background-color:#191F29; border:1px solid #29313D; border-radius:8px; gridline-color:#242B35; }
+QHeaderView::section { background:#1D232D; color:#AEB8C8; padding:8px; border:0; border-bottom:1px solid #303846; }
+QTableWidget::item { padding:6px; }
+QTableWidget::item:selected { background:#203D5F; }
+QTabWidget::pane { border:1px solid #2A313D; border-radius:8px; }
+QTabBar::tab { background:#171B22; color:#AAB3C1; padding:9px 16px; margin-right:4px; }
+QTabBar::tab:selected { background:#26364A; color:#FFFFFF; border-bottom:2px solid #398DE5; }
+QCheckBox { spacing:8px; }
+"""
+
+def default_export_folder():
+    for drive in ["C:", "D:", "E:", "F:", "G:"]:
+        for suffix in ["/Program Files (x86)/Steam/steamapps/common/ARK Survival Ascended/ShooterGame/Saved/DinoExports", "/SteamLibrary/steamapps/common/ARK Survival Ascended/ShooterGame/Saved/DinoExports"]:
+            path = Path(drive + suffix)
+            if path.exists():
+                return str(path)
+    return ""
+
+class ImportDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Paste ARK export")
+        self.resize(680, 480)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Paste the complete contents of the exported .ini file:"))
+        self.editor = QTextEdit()
+        self.editor.setPlaceholderText("[Dino Data]\nDinoClass=...\n...")
+        layout.addWidget(self.editor, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Cancel | QDialogButtonBox.Ok)
+        buttons.button(QDialogButtonBox.Ok).setText("Import creature")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.db = CreatureDatabase()
+        self.settings_path = APP_DIR / "settings.json"
+        self.settings = self.load_settings()
+        self.watcher = None
+        self.setWindowTitle("Better Breeding")
+        self.resize(1320, 820)
+        self.setMinimumSize(980, 650)
+        self.build_ui()
+        self.refresh()
+        self.configure_watcher()
+
+    def load_settings(self):
+        try:
+            return json.loads(self.settings_path.read_text(encoding="utf-8"))
+        except Exception:
+            return {"watch_folder": default_export_folder(), "auto_import": False}
+
+    def save_settings(self):
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        self.settings_path.write_text(json.dumps(self.settings, indent=2), encoding="utf-8")
+
+    def build_ui(self):
+        root = QWidget()
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(20, 16, 20, 16)
+        top = QHBoxLayout()
+        brand = QVBoxLayout()
+        title = QLabel("BETTER BREEDING")
+        title.setObjectName("Heading")
+        brand.addWidget(title)
+        subtitle = QLabel("ARK: SURVIVAL ASCENDED  /  CREATURE LIBRARY")
+        subtitle.setObjectName("Muted")
+        brand.addWidget(subtitle)
+        top.addLayout(brand)
+        top.addStretch()
+        self.status = QLabel("Local library")
+        self.status.setObjectName("Muted")
+        top.addWidget(self.status)
+        outer.addLayout(top)
+        actions = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search species, creature name or ID…")
+        self.search.textChanged.connect(self.refresh)
+        actions.addWidget(self.search, 1)
+        paste = QPushButton("Paste export")
+        paste.setObjectName("Primary")
+        paste.clicked.connect(self.paste_import)
+        actions.addWidget(paste)
+        actions.addWidget(self.button("Import files", self.import_files))
+        actions.addWidget(self.button("Import folder", self.import_folder))
+        actions.addWidget(self.button("Settings", self.settings_dialog))
+        outer.addLayout(actions)
+        split = QSplitter(Qt.Horizontal)
+        left = QFrame()
+        left.setObjectName("Panel")
+        lv = QVBoxLayout(left)
+        lv.addWidget(QLabel("CREATURE LIBRARY"))
+        self.count_label = QLabel("0 creatures")
+        self.count_label.setObjectName("Muted")
+        lv.addWidget(self.count_label)
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels(["Species", "Name", "Level", "Sex", "Imprint", "Mutations"])
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for col in range(1, 6):
+            self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self.table.itemSelectionChanged.connect(self.show_selected)
+        lv.addWidget(self.table, 1)
+        split.addWidget(left)
+        right = QFrame()
+        right.setObjectName("Panel")
+        rv = QVBoxLayout(right)
+        self.detail_title = QLabel("Select a creature")
+        self.detail_title.setObjectName("Heading")
+        rv.addWidget(self.detail_title)
+        self.detail_sub = QLabel("Imported creatures remain in your local library between sessions.")
+        self.detail_sub.setObjectName("Muted")
+        rv.addWidget(self.detail_sub)
+        self.tabs = QTabWidget()
+        self.overview = QWidget()
+        ov = QVBoxLayout(self.overview)
+        self.portrait = QLabel("Species portrait not installed")
+        self.portrait.setAlignment(Qt.AlignCenter)
+        self.portrait.setMinimumHeight(190)
+        self.portrait.setStyleSheet("background:#10141B;border:1px dashed #3A4554;border-radius:8px;color:#7E899A;")
+        ov.addWidget(self.portrait)
+        colors_title = QLabel("COLOR REGIONS")
+        colors_title.setObjectName("Muted")
+        ov.addWidget(colors_title)
+        color_row = QHBoxLayout()
+        self.color_labels = []
+        for i in range(6):
+            cell = QVBoxLayout()
+            swatch = QLabel("—")
+            swatch.setAlignment(Qt.AlignCenter)
+            swatch.setFixedSize(72, 48)
+            swatch.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;")
+            label = QLabel(f"Region {i}")
+            label.setObjectName("Muted")
+            label.setAlignment(Qt.AlignCenter)
+            cell.addWidget(swatch)
+            cell.addWidget(label)
+            color_row.addLayout(cell)
+            self.color_labels.append(swatch)
+        ov.addLayout(color_row)
+        ov.addStretch()
+        self.tabs.addTab(self.overview, "Overview")
+        self.stats_text = QTextEdit()
+        self.stats_text.setReadOnly(True)
+        self.tabs.addTab(self.stats_text, "Stats")
+        self.ancestry_text = QTextEdit()
+        self.ancestry_text.setReadOnly(True)
+        self.tabs.addTab(self.ancestry_text, "Ancestry")
+        self.raw_text = QTextEdit()
+        self.raw_text.setReadOnly(True)
+        self.tabs.addTab(self.raw_text, "Raw export")
+        rv.addWidget(self.tabs, 1)
+        split.addWidget(right)
+        split.setSizes([590, 690])
+        outer.addWidget(split, 1)
+        footer = QHBoxLayout()
+        footer.addWidget(QLabel("Local-only database  •  Updates via Better Breeding Launcher"))
+        footer.addStretch()
+        version = QLabel("v" + __version__)
+        version.setObjectName("Muted")
+        footer.addWidget(version)
+        outer.addLayout(footer)
+        self.setCentralWidget(root)
+
+    def button(self, text, callback):
+        button = QPushButton(text)
+        button.clicked.connect(callback)
+        return button
+
+    def configure_watcher(self):
+        folder = self.settings.get("watch_folder", "")
+        self.watcher = ExportWatcher(folder, self)
+        self.watcher.discovered.connect(self.import_path)
+        if self.settings.get("auto_import") and folder:
+            self.watcher.start()
+            self.status.setText("Auto-import active")
+
+    def paste_import(self):
+        dialog = ImportDialog(self)
+        if dialog.exec() == QDialog.Accepted:
+            self.import_text(dialog.editor.toPlainText(), "Pasted export")
+
+    def import_text(self, text, source):
+        try:
+            creature = parse_export(text, source)
+            cid, changed = self.db.upsert(creature, source)
+            self.refresh(select_id=cid)
+            self.status.setText("Creature imported" if changed else "Creature already up to date")
+        except Exception as exc:
+            QMessageBox.warning(self, "Import failed", str(exc))
+
+    def import_path(self, path):
+        p = Path(path)
+        try:
+            text = p.read_text(encoding="utf-8-sig", errors="replace")
+            creature = parse_export(text, p.name)
+            cid, changed = self.db.upsert(creature, str(p))
+            if changed:
+                self.refresh(select_id=cid)
+                self.status.setText(f"Auto-imported: {creature.species}")
+        except Exception as exc:
+            self.status.setText(f"Skipped {p.name}: {exc}")
+
+    def import_files(self):
+        files, _ = QFileDialog.getOpenFileNames(self, "Select ARK exports", self.settings.get("watch_folder", ""), "ARK exports (*.ini);;All files (*.*)")
+        for path in files:
+            self.import_path(path)
+
+    def import_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Select DinoExports folder", self.settings.get("watch_folder", ""))
+        if not folder:
+            return
+        for path in Path(folder).rglob("*.ini"):
+            self.import_path(str(path))
+        self.settings["watch_folder"] = folder
+        self.save_settings()
+        if self.watcher:
+            self.watcher.stop()
+        self.configure_watcher()
+
+    def settings_dialog(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Settings")
+        dialog.resize(600, 190)
+        form = QFormLayout(dialog)
+        path_row = QHBoxLayout()
+        path_edit = QLineEdit(self.settings.get("watch_folder", ""))
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(lambda: path_edit.setText(QFileDialog.getExistingDirectory(dialog, "DinoExports folder", path_edit.text())))
+        path_row.addWidget(path_edit, 1)
+        path_row.addWidget(browse)
+        form.addRow("ARK DinoExports folder", path_row)
+        auto = QCheckBox("Automatically import new/changed exports")
+        auto.setChecked(bool(self.settings.get("auto_import")))
+        form.addRow("", auto)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() == QDialog.Accepted:
+            self.settings.update({"watch_folder": path_edit.text().strip(), "auto_import": auto.isChecked()})
+            self.save_settings()
+            if self.watcher:
+                self.watcher.stop()
+                self.watcher.set_folder(self.settings["watch_folder"])
+                if auto.isChecked() and self.settings["watch_folder"]:
+                    self.watcher.start()
+            self.status.setText("Auto-import active" if auto.isChecked() else "Auto-import disabled")
+
+    def refresh(self, select_id=None):
+        rows = self.db.list(self.search.text() if hasattr(self, "search") else "")
+        self.table.setRowCount(len(rows))
+        self.count_label.setText(f"{len(rows)} creatures")
+        for r, row in enumerate(rows):
+            values = [row["species"], row["name"] or "—", row["level"] or "—", row["sex"], f'{row["imprint"]*100:.0f}%' if row["imprint"] is not None else "—", str(row["mutations_male"] + row["mutations_female"])]
+            for c, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setData(Qt.UserRole, row["id"])
+                self.table.setItem(r, c, item)
+            if select_id and row["id"] == select_id:
+                self.table.selectRow(r)
+        if not rows:
+            self.clear_detail()
+
+    def clear_detail(self):
+        self.detail_title.setText("Select a creature")
+        self.detail_sub.setText("Import an ARK export to begin.")
+
+    def show_selected(self):
+        selected = self.table.selectionModel().selectedRows()
+        if not selected:
+            return
+        row = self.table.item(selected[0].row(), 0)
+        data = self.db.get(row.data(Qt.UserRole))
+        if not data:
+            return
+        payload = json.loads(data["payload_json"])
+        self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
+        self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {data["sex"]}  ·  ID {data["identity"]}')
+        colors = json.loads(data["colors_json"])
+        for i, label in enumerate(self.color_labels):
+            color = colors.get(str(i))
+            if color:
+                label.setText(color["hex"])
+                label.setStyleSheet(f'background:{color["hex"]};color:#101318;border:1px solid #657080;border-radius:6px;font-weight:600;')
+                label.setToolTip(f'Region {i} • {color["hex"]} • exported RGBA: {color["rgba"]}')
+            else:
+                label.setText("—")
+                label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
+        stats = json.loads(data["stats_json"])
+        self.stats_text.setPlainText("\n".join(f"{key}: {value:g}" for key, value in stats.items()) or "No stat values found in this export.")
+        ancestry = json.loads(data["ancestry_json"])
+        self.ancestry_text.setPlainText(json.dumps(ancestry, indent=2, ensure_ascii=False) or "No ancestry values were included in this export.")
+        self.raw_text.setPlainText(payload.get("raw_text", "Raw export unavailable."))
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName("Better Breeding")
+    app.setStyle("Fusion")
+    app.setStyleSheet(DARK)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())
+
+if __name__ == "__main__":
+    main()
