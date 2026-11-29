@@ -1,0 +1,49 @@
+name: Windows build and rolling update
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+      - name: Run parser tests
+        run: pytest -q
+      - name: Build Windows executables
+        run: python build.py
+      - name: Package application
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package/app | Out-Null
+          Copy-Item dist/app/* package/app/ -Recurse -Force
+          Copy-Item dist/BetterBreedingLauncher.exe package/BetterBreedingLauncher.exe -Force
+          Set-Content -Path package/app/BUILD_ID -Value "${{ github.sha }}" -NoNewline
+          Compress-Archive -Path package/* -DestinationPath BetterBreeding-windows-x64.zip -Force
+      - name: Publish rolling update
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: continuous
+          name: Continuous build
+          body: |
+            Automatically updated Windows x64 build from the latest main branch commit.
+            Build: ${{ github.sha }}
+            This release is used by Better Breeding Launcher.
+          prerelease: false
+          make_latest: false
+          files: BetterBreeding-windows-x64.zip
