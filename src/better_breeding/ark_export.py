@@ -1,0 +1,118 @@
+"""Parser for ARK Export Dino INI files."""
+from __future__ import annotations
+import configparser
+import re
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+STAT_KEYS = ["Health", "Stamina", "Torpidity", "Oxygen", "Food", "Water", "Temperature", "Weight", "Melee Damage", "Movement Speed", "Fortitude", "Crafting Skill"]
+COLOR_RE = re.compile(r"\(\s*R\s*=\s*([\d.]+)\s*,\s*G\s*=\s*([\d.]+)\s*,\s*B\s*=\s*([\d.]+)\s*,\s*A\s*=\s*([\d.]+)\s*\)", re.I)
+
+def number(value):
+    try:
+        return float(value.strip()) if value is not None else None
+    except (ValueError, AttributeError):
+        return None
+
+def boolean(value):
+    return None if value is None else value.strip().lower() in {"true", "1", "yes"}
+
+def parse_color(value):
+    match = COLOR_RE.search(value)
+    if not match:
+        return None
+    rgba = [max(0.0, min(1.0, float(v))) for v in match.groups()]
+    rgb = [round(v * 255) for v in rgba[:3]]
+    return {"rgba": rgba, "hex": "#{:02X}{:02X}{:02X}".format(*rgb), "alpha": rgba[3]}
+
+@dataclass
+class CreatureExport:
+    dino_id: str = ""
+    dino_id_2: str = ""
+    species_path: str = ""
+    species_tag: str = ""
+    name: str = ""
+    female: bool | None = None
+    neutered: bool | None = None
+    tamer: str = ""
+    imprinter: str = ""
+    level: int | None = None
+    imprint: float | None = None
+    baby_age: float | None = None
+    mutations_male: int = 0
+    mutations_female: int = 0
+    stats: dict[str, float] = field(default_factory=dict)
+    colors: dict[int, dict[str, Any]] = field(default_factory=dict)
+    ancestry: dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, dict[str, str]] = field(default_factory=dict)
+    raw_text: str = ""
+
+    @property
+    def species(self):
+        tag = self.species_tag or self.species_path.rsplit("/", 1)[-1]
+        tag = tag.replace("_Character_BP_C", "").replace("_Character_BP", "")
+        return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", tag).strip() or "Unknown species"
+
+    @property
+    def sex(self):
+        return "Female" if self.female else "Male" if self.female is False else "Unknown"
+
+    @property
+    def identity(self):
+        return self.dino_id + "-" + self.dino_id_2 if self.dino_id or self.dino_id_2 else ""
+
+    def to_dict(self):
+        result = asdict(self)
+        result["species"] = self.species
+        result["sex"] = self.sex
+        return result
+
+def parse_export(text: str, source_name: str = "") -> CreatureExport:
+    if not text or not text.strip():
+        raise ValueError("The export file is empty.")
+    ini = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",), comment_prefixes=(";",))
+    ini.optionxform = str
+    try:
+        ini.read_string(text.lstrip("\ufeff"))
+    except configparser.Error as exc:
+        raise ValueError(f"Could not parse ARK export INI: {exc}") from exc
+    sections = {name.lower(): dict(ini.items(name)) for name in ini.sections()}
+    def get(section, *keys, default=""):
+        values = {k.lower(): v for k, v in sections.get(section, {}).items()}
+        for key in keys:
+            if key.lower() in values:
+                return values[key.lower()]
+        return default
+    species_path = get("dino data", "DinoClass")
+    species_tag = get("dino data", "DinoNameTag")
+    if not species_path and not species_tag:
+        raise ValueError("Not an ARK export: DinoClass/DinoNameTag is missing.")
+    result = CreatureExport(
+        dino_id=get("dino data", "DinoID1"), dino_id_2=get("dino data", "DinoID2"),
+        species_path=species_path, species_tag=species_tag,
+        name=get("dino data", "TamedName") or Path(source_name).stem,
+        female=boolean(get("dino data", "bIsFemale", default=None)),
+        neutered=boolean(get("dino data", "bNeutered", default=None)),
+        tamer=get("dino data", "TamerString"), imprinter=get("dino data", "ImprinterName"),
+        level=int(number(get("dino data", "CharacterLevel")) or 0) or None,
+        imprint=number(get("dino data", "DinoImprintingQuality")),
+        baby_age=number(get("dino data", "BabyAge")),
+        mutations_male=int(number(get("dino data", "RandomMutationsMale")) or 0),
+        mutations_female=int(number(get("dino data", "RandomMutationsFemale")) or 0),
+        raw_text=text)
+    stats = sections.get("max character status values", {})
+    stat_map = {k.lower(): v for k, v in stats.items()}
+    for label in STAT_KEYS:
+        value = number(stat_map.get(label.lower()))
+        if value is not None:
+            result.stats[label] = value
+    for key, value in sections.get("colorization", {}).items():
+        match = re.match(r"ColorSet\[(\d+)\]", key, re.I)
+        if match:
+            color = parse_color(value)
+            if color:
+                result.colors[int(match.group(1))] = color
+    result.ancestry = sections.get("dino ancestry", {})
+    result.extra = sections
+    return result
