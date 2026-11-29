@@ -22,9 +22,13 @@ def parse_color(value):
     match = COLOR_RE.search(value)
     if not match:
         return None
-    rgba = [max(0.0, min(1.0, float(v))) for v in match.groups()]
-    rgb = [round(v * 255) for v in rgba[:3]]
-    return {"rgba": rgba, "hex": "#{:02X}{:02X}{:02X}".format(*rgb), "alpha": rgba[3]}
+    raw = [float(v) for v in match.groups()]
+    linear = [max(0.0, min(1.0, v)) for v in raw[:3]]
+    srgb = [12.92 * c if c <= 0.0031308 else 1.055 * (c ** (1 / 2.4)) - 0.055 for c in linear]
+    alpha = max(0.0, min(1.0, raw[3]))
+    rgba = [*srgb, alpha]
+    rgb = [round(c * 255) for c in srgb]
+    return {"rgba": rgba, "linear_rgba": raw, "hex": "#{:02X}{:02X}{:02X}".format(*rgb), "alpha": alpha}
 
 @dataclass
 class CreatureExport:
