@@ -107,6 +107,7 @@ for fixture_name, expected_species in (
     ("asb_magmasaur_lava_lizard.ini", "Magmasaur"),
     ("asb_rex_262.ini", "Rex"),
     ("asb_carcha.ini", "Carcharodontosaurus"),
+    ("asb_maeguana_akagami.ini", "Maeguana"),
 ):
     fixture = ROOT / "tests" / "fixtures" / fixture_name
     if not fixture.is_file():
@@ -205,6 +206,33 @@ for fixture_name, expected_species in (
                     f"ASB desktop-selection regression for Wyvern {stat_name}: "
                     f"expected {expected_pair}, got {actual_selected.get(stat_name)}"
                 )
+    if fixture_name == "asb_maeguana_akagami.ini":
+        maeguana_expected = {
+            "Health": (0, 21),
+            "Stamina": (0, 32),
+            "Food": (314, 0),
+            "Weight": (47, 3),
+        }
+        actual_selected = {
+            stat["name"]: (
+                int(stat["selected"]["wild"]) + int(stat["selected"].get("mutation", 0)),
+                int(stat["selected"]["domestic"]),
+            )
+            for stat in payload.get("stats", [])
+            if stat.get("selected") is not None
+        }
+        if wild_pool != 361 or domestic_pool != 56:
+            raise RuntimeError(
+                f"Maeguana level pools differ from ASB reference: "
+                f"wild={wild_pool}, domestic={domestic_pool}"
+            )
+        for stat_name, expected_pair in maeguana_expected.items():
+            if actual_selected.get(stat_name) != expected_pair:
+                raise RuntimeError(
+                    f"ASB desktop-selection regression for Maeguana {stat_name}: "
+                    f"expected {expected_pair}, got {actual_selected.get(stat_name)}"
+                )
+
     # Verify the application's production inference path uses the same
     # upstream candidate set, not the secondary local approximation.
     source_path = str(ROOT / "src")
