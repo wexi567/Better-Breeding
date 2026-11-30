@@ -244,7 +244,7 @@ def _infer_with_asb_bridge(creature):
                 "message": "ARK Smart Breeding found no valid level allocation for this export.",
                 "engine": "ARK Smart Breeding",
             }
-        wild_points, domestic_points, ranges = {}, {}, {}
+        wild_points, domestic_points, ranges, mutation_points = {}, {}, {}, {}
         unresolved = []
         for stat in payload.get("stats", []):
             name = stat.get("name", "Unknown")
