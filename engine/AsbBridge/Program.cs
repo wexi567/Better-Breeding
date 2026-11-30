@@ -5,7 +5,6 @@ using ARKBreedingStats.importExported;
 using ARKBreedingStats.miscClasses;
 using ARKBreedingStats.values;
 using ARKBreedingStats.species;
-using ARKBreedingStats.mods;
 
 static void WriteError(string message)
 {
@@ -29,14 +28,18 @@ try
 
     Ark.SetUndefinedColorId(true);
     var values = Values.V;
-    var modsManifest = ModsManifest.TryLoadModManifestFile().GetAwaiter().GetResult();
-    modsManifest.Initialize();
-    values.SetModsManifest(modsManifest);
+    // Match the upstream ASB test/portable initialization path: no mod manifest
+    // is required for the built-in official ASA species values.
+    values.SetModsManifest(null);
     values = values.LoadValues(true, out var loadError, out var loadTitle);
     if (!string.IsNullOrWhiteSpace(loadError))
         throw new InvalidOperationException((loadTitle ?? "ASB values") + ": " + loadError);
 
-    var collection = new CreatureCollection { Game = Ark.Asa };
+    var collection = new CreatureCollection
+    {
+        Game = Ark.Asa,
+        serverMultipliers = values.serverMultipliersPresets.GetPreset(ServerMultipliersPresets.Official)
+    };
     values.ApplyMultipliers(collection);
 
     var creature = ImportExported.ReadExportedCreature(exportPath);
