@@ -482,7 +482,7 @@ def test_asb_single_missing_stat_uses_reported_remaining_pool_allocation(monkeyp
         ),
     )
     result = stat_extractor._infer_with_asb_bridge(
-        SimpleNamespace(raw_text="[Dino Data]\\nCharacterLevel=101")
+        SimpleNamespace(raw_text="[Dino Data]\nCharacterLevel=101")
     )
     assert result["status"] == "exact"
     assert result["wild_points"] == {"Health": 70, "Food": 30}
@@ -506,8 +506,8 @@ def test_color_id_matching_uses_alpha_to_distinguish_duplicate_rgb_ids():
 def test_color_region_parser_reads_ids_without_stat_solver():
     from better_breeding.ark_export import parse_color_regions
     colors = parse_color_regions(
-        "[Colorization]\\n"
-        "ColorSet[0]=(R=1.000000,G=0.000000,B=0.000000,A=0.000000)\\n"
+        "[Colorization]\n"
+        "ColorSet[0]=(R=1.000000,G=0.000000,B=0.000000,A=0.000000)\n"
         "ColorSet[1]=(R=1.000000,G=0.000000,B=0.000000,A=1.000000)"
     )
     assert colors[0]["ark_color_id"] == 1
