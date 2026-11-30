@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 - Single-screen creature Overview
+- Rework Overview into a side-by-side layout with stat values and Wild/Domestic allocations on the left, creature portrait and six color regions on the right.
+- Show imprint and combined mutation count directly in Overview.
+- Keep ambiguous point ranges explicit instead of presenting guessed allocations.
+
+
 ## 0.1.5 - Interface layout and stat recognition
 - Move the creature library to the right and give the selected creature details the wider left pane.
 - Let the Overview allocation table use the available vertical space instead of leaving a large empty area below it.
