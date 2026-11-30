@@ -435,10 +435,37 @@ class MainWindow(QMainWindow):
                 label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
         stats = json.loads(data["stats_json"])
         stat_points = payload.get("stat_points", {})
-        stat_lines = []
+        domestic_points = payload.get("domestic_points", {})
+        point_ranges = payload.get("stat_point_ranges", {})
+        point_status = payload.get("stat_point_status", "unavailable")
+        point_message = payload.get("stat_point_message", "")
+        wild_pool = payload.get("stat_point_pool")
+        if point_status == "exact" and wild_pool is not None:
+            domestic_pool = max(0, int(payload.get("level") or data["level"] or 1) - 1 - int(wild_pool))
+            stat_lines = [f"Allocation: exact  ·  {wild_pool} wild + {domestic_pool} domestic points", ""]
+        elif point_status == "ambiguous":
+            stat_lines = ["Allocation: ambiguous  ·  more than one distribution matches the export", ""]
+        elif point_status == "direct":
+            stat_lines = ["Allocation: read directly from export", ""]
+        else:
+            stat_lines = [f"Allocation: unavailable  ·  {point_message}", ""]
         for key, value in stats.items():
-            points = stat_points.get(key)
-            suffix = f"  ·  {points} points" if points is not None else "  ·  points: not included in export"
+            if key == "Torpidity" and wild_pool is not None:
+                suffix = f"  ·  determines {wild_pool} wild levels (not allocated to Torpidity)"
+            elif key in point_ranges:
+                wild_range = point_ranges[key]["wild"]
+                dom_range = point_ranges[key]["domestic"]
+                suffix = f"  ·  wild {wild_range[0]}–{wild_range[1]} / domestic {dom_range[0]}–{dom_range[1]} (ambiguous)"
+            elif key in stat_points:
+                wild = stat_points[key]
+                if key in domestic_points:
+                    suffix = f"  ·  wild {wild} / domestic {domestic_points[key]}"
+                else:
+                    suffix = f"  ·  {wild} points"
+            elif point_status in ("exact", "direct") and key != "Torpidity":
+                suffix = "  ·  not a level-up stat"
+            else:
+                suffix = "  ·  points unresolved"
             stat_lines.append(f"{key}: {value:g}{suffix}")
         self.stats_text.setPlainText("\n".join(stat_lines) or "No stat values found in this export.")
         ancestry = json.loads(data["ancestry_json"])
