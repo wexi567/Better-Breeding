@@ -31,3 +31,22 @@ def test_library_displays_stat_points_and_region_color_ids():
     assert 'self.format_color_summary(colors)' in source
     assert 'self.color_region_labels[i].setText' in source
     assert "color_id if color_id is not None else '—'" in source
+
+
+def test_recent_exports_hide_imprint_mutations_and_colors_columns():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.table = QTableWidget(0, 4)' in source
+    assert '["Species", "Name", "Level", "Sex"]' in source
+    assert 'f\'Imprint\'' not in source
+
+
+def test_both_views_use_color_swatches_and_consistent_sex_display():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.set_color_swatches(self.color_labels, self.color_region_labels, colors)' in source
+    assert 'self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, colors)' in source
+    assert 'self.library_color_labels = []' in source
+    assert 'def display_sex(species, sex):' in source
+    assert 'if "maelizard" in normalized_species:' in source
+    assert 'return "—"' in source
+    assert 'self.display_sex(row["species"], row["sex"])' in source
+    assert 'self.display_sex(data["species"], data["sex"])' in source
