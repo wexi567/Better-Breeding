@@ -134,6 +134,17 @@ def test_bred_rex_allocation_is_inferred_from_real_export():
     }
 
 
+
+def test_non_bred_export_does_not_guess_without_taming_effectiveness():
+    raw = REX_EXPORT.replace("ImprinterName=Eric Extintion", "ImprinterName=").replace(
+        "DinoImprintingQuality=1", "DinoImprintingQuality=0"
+    )
+    dino = parse_export(raw, "wild-tamed-rex.ini")
+    assert dino.stat_point_status == "unavailable"
+    assert not dino.stat_points
+    assert "Taming effectiveness" in dino.stat_point_message
+
+
 def test_species_image_lookup_is_exact_and_does_not_confuse_prefixes():
     names = [
         "Rex_ASA.png", "Rex_ASA_m.png",
