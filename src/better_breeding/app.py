@@ -447,7 +447,13 @@ class MainWindow(QMainWindow):
         self.library_open_button.setEnabled(True)
         payload = json.loads(data["payload_json"])
         colors = json.loads(data["colors_json"])
-        stats = json.loads(data["stats_json"])
+        if payload.get("raw_text"):
+            try:
+                payload = parse_export(payload["raw_text"], data.get("source_file") or "").to_dict()
+                colors = payload.get("colors", colors)
+            except Exception:
+                pass
+        stats = payload.get("stats", json.loads(data["stats_json"]))
         self.populate_points_table(self.library_points_table, payload, stats)
         for i in range(6):
             color = colors.get(str(i), {})
@@ -624,6 +630,12 @@ class MainWindow(QMainWindow):
         self.count_label.setText(f"{len(rows)} latest exports")
         for r, row in enumerate(rows):
             colors = json.loads(row["colors_json"])
+            try:
+                stored_payload = json.loads(row["payload_json"])
+                if stored_payload.get("raw_text"):
+                    colors = parse_export(stored_payload["raw_text"], row.get("source_file") or "").colors
+            except Exception:
+                pass
             values = [row["species"], row["name"] or "—", row["level"] or "—", row["sex"], f'{row["imprint"]*100:.0f}%' if row["imprint"] is not None else "—", str(row["mutations_male"] + row["mutations_female"]), self.format_color_summary(colors)]
             for c, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
@@ -693,7 +705,8 @@ class MainWindow(QMainWindow):
         self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
         self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {data["sex"]}  ·  ID {data["identity"]}')
         self.creature_meta.setText(f"Imprint: {((data['imprint'] or 0) * 100):.0f}%    •    Mutations: {data['mutations_male'] + data['mutations_female']}")
-        colors = json.loads(data["colors_json"])
+        colors = payload.get("colors", json.loads(data["colors_json"]))
+        stats = payload.get("stats", json.loads(data["stats_json"]))
         self._portrait_request_id = data["id"]
         self.portrait.setPixmap(QPixmap())
         self.portrait.setText("Loading species portrait…")
@@ -714,10 +727,9 @@ class MainWindow(QMainWindow):
                 match_info = "Exact ARK color ID" if exact else "Closest ARK color ID (approximate)"
                 label.setToolTip(f"Region {i} · ID {color_id if color_id is not None else '—'} · {match_info}")
             else:
-                label.setText("—")
+                label.setText("")
                 label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
                 self.color_region_labels[i].setText(f"Region {i}\nID —")
-        stats = json.loads(data["stats_json"])
         stat_points = payload.get("stat_points", {})
         domestic_points = payload.get("domestic_points", {})
         point_ranges = payload.get("stat_point_ranges", {})
