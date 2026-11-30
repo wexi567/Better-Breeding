@@ -221,6 +221,7 @@ class MainWindow(QMainWindow):
             label = QLabel(f"Region {i}")
             label.setObjectName("Muted")
             label.setAlignment(Qt.AlignCenter)
+            label.setWordWrap(True)
             cell.addWidget(swatch, 0, Qt.AlignCenter)
             cell.addWidget(label)
             color_grid.addLayout(cell, i // 3, i % 3)
@@ -479,16 +480,16 @@ class MainWindow(QMainWindow):
                 exact = color.get("ark_color_exact", False)
                 if color_id is not None and color_name:
                     prefix = "" if exact else "≈ "
-                    self.color_region_labels[i].setText(f"Region {i} · {prefix}{color_id} {color_name}")
+                    self.color_region_labels[i].setText(f"Region {i}\n{prefix}ID {color_id} · {color_name}")
                     match_info = "Exact ARK color match" if exact else f"Closest ARK color (approximate, distance {color.get('ark_color_distance', 0):.4f})"
                 else:
-                    self.color_region_labels[i].setText(f"Region {i} · Custom")
+                    self.color_region_labels[i].setText(f"Region {i}\nCustom color")
                     match_info = "No ARK color reference available"
                 label.setToolTip(f'Region {i} • {match_info} • {color["hex"]} • sRGB: {color["rgba"]} • source linear RGBA: {color.get("linear_rgba", color["rgba"])}')
             else:
                 label.setText("—")
                 label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
-                self.color_region_labels[i].setText(f"Region {i} · Unset")
+                self.color_region_labels[i].setText(f"Region {i}\nUnset")
         stats = json.loads(data["stats_json"])
         stat_points = payload.get("stat_points", {})
         domestic_points = payload.get("domestic_points", {})
