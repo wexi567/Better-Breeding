@@ -80,6 +80,64 @@ copy_result = subprocess.run(
 # Robocopy exit codes 0..7 indicate success.
 if copy_result.returncode > 7:
     raise subprocess.CalledProcessError(copy_result.returncode, copy_result.args)
+
+# Exercise the real ASB parser + extraction engine against sanitized ASA exports.
+for fixture_name, expected_species in (
+    ("asb_wyvern_cosek.ini", "Wyvern"),
+    ("asb_carcha.ini", "Carcharodontosaurus"),
+):
+    fixture = ROOT / "tests" / "fixtures" / fixture_name
+    if not fixture.is_file():
+        raise FileNotFoundError(f"Missing ASB integration fixture: {fixture}")
+    result = subprocess.run(
+        [str(engine_output / "AsbBridge.exe"), str(fixture)],
+        cwd=engine_output,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"ASB integration failed for {fixture_name}: "
+            f"{result.stdout} {result.stderr}"
+        )
+    try:
+        payload = json.loads(result.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise RuntimeError(
+            f"ASB bridge returned invalid JSON for {fixture_name}: "
+            f"{result.stdout} {result.stderr}"
+        ) from exc
+    if not payload.get("ok"):
+        raise RuntimeError(
+            f"ASB could not parse {fixture_name}: {payload.get('error')}"
+        )
+    if expected_species.casefold() not in str(payload.get("species", "")).casefold():
+        raise RuntimeError(
+            f"ASB identified the wrong species for {fixture_name}: "
+            f"{payload.get('species')}"
+        )
+    resolved_stats = [
+        stat for stat in payload.get("stats", [])
+        if stat.get("candidates")
+    ]
+    if not payload.get("validResults") or len(resolved_stats) < 3:
+        raise RuntimeError(
+            f"ASB did not produce a usable level allocation for {fixture_name}. "
+            f"validResults={payload.get('validResults')}, "
+            f"resolvedStats={[stat.get('name') for stat in resolved_stats]}, "
+            f"wildLevelSum={payload.get('wildLevelSum')}"
+        )
+    print(
+        f"ASB integration OK: {fixture_name}; "
+        f"species={payload.get('species')}; "
+        f"resolved={[stat.get('name') for stat in resolved_stats]}; "
+        f"unique={payload.get('uniqueResults')}"
+    )
+
 (ROOT / "dist" / "app" / "VERSION").write_text(
     (ROOT / "VERSION").read_text(encoding="utf-8"),
     encoding="utf-8",
