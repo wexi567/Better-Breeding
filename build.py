@@ -193,7 +193,7 @@ for fixture_name, expected_species in (
 
     creature = parse_export(fixture.read_text(encoding="utf-8"), fixture.name)
     app_result = infer_stat_points(creature)
-    expected_status = "exact" if payload.get("uniqueResults") else "partial"
+    expected_status = "exact" if payload.get("uniqueResults") else "ambiguous"
     if app_result.get("engine") != "ARK Smart Breeding":
         raise RuntimeError(
             f"Application did not use the ASB engine for {fixture_name}: "
