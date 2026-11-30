@@ -166,6 +166,42 @@ def test_valid_asb_partial_result_is_not_replaced_by_incomplete_local_result(mon
     assert result["ranges"]["Melee Damage"] == {"wild": [35, 36], "domestic": [20, 21]}
 
 
+def test_valid_non_unique_asb_result_is_reported_as_ambiguous(monkeypatch, tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    bridge = tmp_path / "AsbBridge.exe"
+    bridge.write_bytes(b"test")
+    payload = {
+        "ok": True,
+        "validResults": True,
+        "uniqueResults": False,
+        "wildLevelSum": 100,
+        "stats": [{
+            "name": "Health",
+            "value": 1000,
+            "candidates": [
+                {"wild": 20, "domestic": 2},
+                {"wild": 21, "domestic": 1},
+            ],
+        }],
+    }
+    monkeypatch.setattr(stat_extractor, "_asb_bridge_path", lambda: bridge)
+    monkeypatch.setattr(
+        stat_extractor.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            stdout=json.dumps(payload), returncode=0
+        ),
+    )
+    creature = SimpleNamespace(raw_text="[Dino Data]\nCharacterLevel=103")
+    result = stat_extractor._infer_with_asb_bridge(creature)
+    assert result["status"] == "ambiguous"
+    assert result["ranges"]["Health"] == {
+        "wild": [20, 21], "domestic": [1, 2]
+    }
+
+
 def test_non_bred_export_does_not_guess_without_taming_effectiveness():
     raw = REX_EXPORT.replace("ImprinterName=Eric Extintion", "ImprinterName=").replace(
         "DinoImprintingQuality=1", "DinoImprintingQuality=0"
