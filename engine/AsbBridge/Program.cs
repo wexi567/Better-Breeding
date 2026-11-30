@@ -94,6 +94,6 @@ try
 }
 catch (Exception ex)
 {
-    WriteError(ex.GetType().Name + ": " + ex.Message);
+    WriteError(ex.ToString());
     Environment.ExitCode = 1;
 }
