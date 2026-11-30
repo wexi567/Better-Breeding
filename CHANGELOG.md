@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 - Accurate stat allocation and portrait matching
+- Infer bred creature wild and domestic stat points from species-specific ASA formulas, imprint, torpor and total level.
+- Clearly report exact, ambiguous or unavailable allocations instead of presenting a missing raw field as the only source.
+- Bundle the ASA species stat dataset and include its MIT attribution/license.
+- Fix the species-image index to load the complete upstream image manifest and remove fuzzy prefix matching that could assign the wrong dinosaur portrait.
+- Bundle species stat data in the Windows executable.
+
 ## 0.1.2 - Portrait matching and stat allocations
 - Improve species image matching across ASA naming variants and case differences.
 - Display exported level-up point allocations beside each creature stat.
