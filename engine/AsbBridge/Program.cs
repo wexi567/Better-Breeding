@@ -4,6 +4,7 @@ using ARKBreedingStats.Library;
 using ARKBreedingStats.importExported;
 using ARKBreedingStats.miscClasses;
 using ARKBreedingStats.values;
+using ARKBreedingStats.species;
 
 static void WriteError(string message)
 {
