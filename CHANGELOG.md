@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.18 - Consistent export and library presentation
+- Render ARK color swatches below the portrait in both Last 15 Exports and Library, with region and ID labels.
+- Remove Imprint, Mutations and Colors columns from Last 15 Exports.
+- Remove Imprint and Mutations from the Library detail metadata.
+- Display a dash instead of a sex label when sex is unknown or not unambiguously represented, including Maelizard.
+- Use the same color and sex rendering helpers in both views.
+
+
 ## 0.1.17 - Library stat points and exact color IDs
 - Add Wild/Domestic stat allocation and value table to the full Library view.
 - Show all six color regions and their ARK color IDs in Library and Last 15 Exports.
