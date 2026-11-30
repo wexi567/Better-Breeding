@@ -7,10 +7,11 @@ A Windows desktop companion for ARK: Survival Ascended. Import exported creature
 - Import one or many INI files or an entire folder.
 - Live monitoring of DinoExports; new or changed exports are imported after the file remains stable across multiple scans. Monitoring starts by default when the standard Steam path is detected and can be configured in Settings.
 - Persistent SQLite library under %LOCALAPPDATA%/BetterBreeding, outside the install folder.
-- Search, stats, six color swatches, mutation counters, ancestry data and original raw export.
+- Search, six color swatches, mutation counters, ancestry data and original raw export.
+- Species-aware stat point extraction for bred creatures: wild/inherited and domestic level allocations are inferred from ASA stat formulas, imprint, torpor and total level. Results are marked exact, ambiguous or unavailable; non-bred exports without taming effectiveness are not guessed.
 - CSV and complete JSON export of the filtered creature library.
 - Dark minimalist UI.
-- On-demand ASA species portrait download from the community species-images dataset, with six RGB/CMY color-mask channels applied to exported ColorSet values. Portraits are cached locally.
+- On-demand ASA species portrait download from the complete community species-images index, with exact species matching and six color-mask channels applied to exported ColorSet values. Portraits are cached locally.
 - Separate launcher checks the public GitHub continuous release and updates the app without touching the local database.
 - Windows x64 build produced by GitHub Actions after every push to main.
 
@@ -36,7 +37,10 @@ Creature data, settings and downloaded portrait assets stay local. No account or
 Species images and masks are downloaded on demand from https://github.com/arkutils/species-images. The upstream project states that its content is available under the MIT license. The app stores the upstream license file with the local cache. No game artwork is bundled in this repository.
 
 ## Current limitations
-This is an early development build, not yet a full replacement for ARK Smart Breeding. Stat values are displayed as supplied by the export; point-level breeding calculations, mutation lineage reconstruction and advanced breeding recommendations still need species-specific game data and further validation. Export files only contain the ancestry information ARK writes into them.
+This is an early development build, not yet a full replacement for ARK Smart Breeding. Point extraction currently targets bred creatures on official/default ASA stat multipliers; non-bred exports do not contain taming effectiveness, and non-standard server settings or species with custom mutation scaling can make exact extraction unavailable. Mutation lineage reconstruction and advanced breeding recommendations remain future work. Export files only contain the ancestry information ARK writes into them.
+
+## Third-party data
+Species stat profiles are derived from ARK Smart Breeding's MIT-licensed values dataset. Attribution and license are included in `THIRD_PARTY_LICENSES/ARKStatsExtractor-MIT.txt`. Species portraits remain on-demand downloads from the separate MIT-licensed `arkutils/species-images` project.
 
 ## License
 Application code: MIT. Third-party assets/data retain their own licenses.
