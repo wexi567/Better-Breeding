@@ -59,11 +59,17 @@ try
 
     var extraction = new Extraction();
     var changed = false;
+    // Match ASB's desktop defaults: domestic levels for Oxygen and Food
+    // are locked to zero unless an imported creature explicitly has levels there.
+    // The WinForms StatIO controls enable these two locks during initialization.
+    var domLevelsLockedToZero = new bool[Stats.StatsCount];
+    domLevelsLockedToZero[Stats.Oxygen] = true;
+    domLevelsLockedToZero[Stats.Food] = true;
     extraction.ExtractLevels(
         creature.Species,
         creature.level,
         creature.statValues,
-        new bool[Stats.StatsCount],
+        domLevelsLockedToZero,
         new MinMaxDouble(creature.tamingEffMin, creature.tamingEffMax),
         creature.isTamed,
         creature.isBred,
