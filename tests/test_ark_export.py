@@ -462,13 +462,13 @@ def test_asb_single_missing_stat_uses_reported_remaining_pool_allocation(monkeyp
             {
                 "name": "Health",
                 "value": 1000,
-                "selected": {"wild": 70, "mutation": 0, "domestic": 10},
-                "candidates": [{"wild": 70, "mutation": 0, "domestic": 10}],
+                "selected": {"wild": 70, "mutation": 0, "domestic": 3},
+                "candidates": [{"wild": 70, "mutation": 0, "domestic": 3}],
             },
             {
                 "name": "Food",
                 "value": 0,
-                "selected": {"wild": 30, "mutation": 0, "domestic": 0},
+                "selected": {"wild": 30, "mutation": 0, "domestic": 7},
                 "candidates": [{"wild": -1, "mutation": 0, "domestic": 0}],
             },
         ],
@@ -486,5 +486,5 @@ def test_asb_single_missing_stat_uses_reported_remaining_pool_allocation(monkeyp
     )
     assert result["status"] == "exact"
     assert result["wild_points"] == {"Health": 70, "Food": 30}
-    assert result["domestic_points"] == {"Health": 10, "Food": 0}
+    assert result["domestic_points"] == {"Health": 3, "Food": 7}
     assert "remaining wild/domestic level pools" in result["message"]
