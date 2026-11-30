@@ -183,6 +183,60 @@ for fixture_name, expected_species in (
         }
         for stat in resolved_stats
     }
+    # Verify the application's production inference path uses the same
+    # upstream candidate set, not the secondary local approximation.
+    source_path = str(ROOT / "src")
+    if source_path not in sys.path:
+        sys.path.insert(0, source_path)
+    from better_breeding.ark_export import parse_export
+    from better_breeding.stat_extractor import infer_stat_points
+
+    creature = parse_export(fixture.read_text(encoding="utf-8"), fixture.name)
+    app_result = infer_stat_points(creature)
+    expected_status = "exact" if payload.get("uniqueResults") else "partial"
+    if app_result.get("engine") != "ARK Smart Breeding":
+        raise RuntimeError(
+            f"Application did not use the ASB engine for {fixture_name}: "
+            f"{app_result.get('message')}"
+        )
+    if app_result.get("status") != expected_status:
+        raise RuntimeError(
+            f"Application status differs from ASB for {fixture_name}: "
+            f"app={app_result.get('status')}, ASB={expected_status}"
+        )
+    if app_result.get("pool") != wild_pool:
+        raise RuntimeError(
+            f"Application wild-level pool differs from ASB for {fixture_name}: "
+            f"app={app_result.get('pool')}, ASB={wild_pool}"
+        )
+    for stat in payload.get("stats", []):
+        name = stat.get("name", "Unknown")
+        pairs = {
+            (int(item["wild"]), int(item["domestic"]))
+            for item in stat.get("candidates", [])
+        }
+        if len(pairs) == 1:
+            wild, domestic = next(iter(pairs))
+            if (app_result.get("wild_points", {}).get(name) != wild
+                    or app_result.get("domestic_points", {}).get(name) != domestic):
+                raise RuntimeError(
+                    f"Application lost an exact ASB result for {fixture_name}: "
+                    f"{name} expected {(wild, domestic)}"
+                )
+        elif len(pairs) > 1:
+            wild_values = [pair[0] for pair in pairs]
+            domestic_values = [pair[1] for pair in pairs]
+            expected_range = {
+                "wild": [min(wild_values), max(wild_values)],
+                "domestic": [min(domestic_values), max(domestic_values)],
+            }
+            if app_result.get("ranges", {}).get(name) != expected_range:
+                raise RuntimeError(
+                    f"Application range differs from ASB for {fixture_name}: "
+                    f"{name} expected {expected_range}, got "
+                    f"{app_result.get('ranges', {}).get(name)}"
+                )
+
     print(
         f"ASB regression OK: {fixture_name}; species={payload.get('species')}; "
         f"level={payload.get('level')}; wildPool={wild_pool}; domesticPool={domestic_pool}; "
