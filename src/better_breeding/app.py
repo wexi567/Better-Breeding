@@ -6,7 +6,7 @@ from PySide6.QtGui import QPixmap
 from io import BytesIO
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem)
 from better_breeding import __version__
-from better_breeding.ark_export import parse_export, parse_color_regions
+from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
 from better_breeding.watcher import ExportWatcher
 from better_breeding.species_images import ensure_species_images
@@ -384,9 +384,14 @@ class MainWindow(QMainWindow):
         return "—"
 
     @staticmethod
-    def set_color_swatches(swatch_labels, region_labels, colors):
+    def set_color_swatches(swatch_labels, region_labels, colors, active_regions=None):
         colors = colors or {}
         for index, label in enumerate(swatch_labels):
+            visible = active_regions is None or index in active_regions
+            label.setVisible(visible)
+            region_labels[index].setVisible(visible)
+            if not visible:
+                continue
             color = colors.get(str(index), colors.get(index, {})) or {}
             color_id = color.get("ark_color_id")
             region_labels[index].setText(f"Region {index}\nID {color_id if color_id is not None else '—'}")
@@ -488,7 +493,10 @@ class MainWindow(QMainWindow):
             colors = parse_color_regions(payload["raw_text"])
         stats = json.loads(data["stats_json"])
         self.populate_points_table(self.library_points_table, payload, stats)
-        self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, colors)
+        active_regions = get_active_color_regions(
+            payload.get("species_path", ""), payload.get("species_tag", ""), data.get("species", "")
+        )
+        self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, colors, active_regions)
         self._library_portrait_request_id = creature_id
         self.library_portrait.setPixmap(QPixmap())
         self.library_portrait.setText("Loading creature artwork…")
@@ -741,7 +749,10 @@ class MainWindow(QMainWindow):
         worker.completed.connect(self.apply_portrait_result)
         worker.finished.connect(lambda w=worker: self._cleanup_portrait_worker(w))
         worker.start()
-        self.set_color_swatches(self.color_labels, self.color_region_labels, colors)
+        active_regions = get_active_color_regions(
+            payload.get("species_path", ""), payload.get("species_tag", ""), data.get("species", "")
+        )
+        self.set_color_swatches(self.color_labels, self.color_region_labels, colors, active_regions)
         stat_points = payload.get("stat_points", {})
         domestic_points = payload.get("domestic_points", {})
         point_ranges = payload.get("stat_point_ranges", {})
