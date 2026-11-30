@@ -29,4 +29,5 @@ def test_library_displays_stat_points_and_region_color_ids():
     assert 'self.library_points_table = QTableWidget(0, 4)' in source
     assert 'self.library_colors_table = QTableWidget(6, 2)' in source
     assert 'self.format_color_summary(colors)' in source
-    assert 'Region {i}\\nID {color_id' in source
+    assert 'self.color_region_labels[i].setText' in source
+    assert "color_id if color_id is not None else '—'" in source
