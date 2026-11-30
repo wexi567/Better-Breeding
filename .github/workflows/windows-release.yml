@@ -47,6 +47,11 @@ jobs:
           Copy-Item dist/BetterBreedingLauncher.exe package/BetterBreedingLauncher.exe -Force
           Set-Content -Path package/app/BUILD_ID -Value "${{ github.sha }}" -NoNewline
           Compress-Archive -Path package/* -DestinationPath BetterBreeding-windows-x64.zip -Force
+      - name: Move rolling tag to current build commit
+        shell: pwsh
+        run: |
+          git tag -f continuous "${{ github.sha }}"
+          git push origin refs/tags/continuous --force
       - name: Publish rolling update
         uses: softprops/action-gh-release@v2
         with:
