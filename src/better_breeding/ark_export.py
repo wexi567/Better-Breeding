@@ -71,6 +71,29 @@ def parse_color(value):
         })
     return result
 
+def parse_color_regions(text: str) -> dict[int, dict[str, Any]]:
+    """Read only Colorization values without running the stat-allocation solver."""
+    if not text or not text.strip():
+        return {}
+    ini = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",), comment_prefixes=(";",))
+    ini.optionxform = str
+    try:
+        ini.read_string(text.lstrip("\ufeff"))
+    except configparser.Error:
+        return {}
+    section = next((name for name in ini.sections() if name.lower() == "colorization"), None)
+    if section is None:
+        return {}
+    result = {}
+    for key, value in ini.items(section):
+        match = re.fullmatch(r"ColorSet\[(\d+)\]", key, re.I)
+        if match:
+            color = parse_color(value)
+            if color:
+                result[int(match.group(1))] = color
+    return result
+
+
 @dataclass
 class CreatureExport:
     dino_id: str = ""
@@ -175,12 +198,7 @@ def parse_export(text: str, source_name: str = "") -> CreatureExport:
         value = number(stat_map.get(label.lower()))
         if value is not None:
             result.stats[label] = value
-    for key, value in sections.get("colorization", {}).items():
-        match = re.match(r"ColorSet\[(\d+)\]", key, re.I)
-        if match:
-            color = parse_color(value)
-            if color:
-                result.colors[int(match.group(1))] = color
+    result.colors = parse_color_regions(text)
     result.ancestry = sections.get("dino ancestry", {})
     result.extra = sections
     from better_breeding.stat_extractor import infer_stat_points
