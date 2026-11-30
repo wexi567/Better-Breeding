@@ -163,6 +163,47 @@ try
         }
     }
 
+    // If exactly one stat value is unavailable, but every other stat has
+    // one unambiguous result, recover that stat from the remaining wild and
+    // domestic level pools. This is conservation-based inference, not guessing.
+    var unknownStatIndices = Enumerable.Range(0, Stats.StatsCount)
+        .Where(index => index != Stats.Torpidity
+            && extraction.Results[index].Count == 1
+            && extraction.Results[index][0].LevelWild == -1)
+        .ToArray();
+    var inferredRemainderStatIndex = -1;
+    var inferredRemainderWild = 0;
+    var inferredRemainderDomestic = 0;
+    var inferredRemainder = false;
+    if (unknownStatIndices.Length == 1
+        && extraction.Results[Stats.Torpidity].Count > 0)
+    {
+        var unknownIndex = unknownStatIndices[0];
+        var allOtherStatsAreCertain = Enumerable.Range(0, Stats.StatsCount)
+            .Where(index => index != Stats.Torpidity && index != unknownIndex)
+            .All(index => extraction.Results[index].Count == 1
+                && extraction.Results[index][0].LevelWild >= 0);
+        if (allOtherStatsAreCertain)
+        {
+            var knownWild = Enumerable.Range(0, Stats.StatsCount)
+                .Where(index => index != Stats.Torpidity && index != unknownIndex)
+                .Sum(index => extraction.Results[index][0].LevelWild
+                    + extraction.Results[index][0].LevelMut);
+            var knownDomestic = Enumerable.Range(0, Stats.StatsCount)
+                .Where(index => index != Stats.Torpidity && index != unknownIndex)
+                .Sum(index => extraction.Results[index][0].LevelDom);
+            var remainingWild = extraction.LevelWildMutSum - knownWild;
+            var remainingDomestic = extraction.LevelDomSum - knownDomestic;
+            if (remainingWild >= 0 && remainingDomestic >= 0)
+            {
+                inferredRemainderStatIndex = unknownIndex;
+                inferredRemainderWild = remainingWild;
+                inferredRemainderDomestic = remainingDomestic;
+                inferredRemainder = true;
+            }
+        }
+    }
+
     extraction.UniqueResults = extraction.Results
         .Where((results, index) => index != Stats.Torpidity)
         .All(results => results.Count <= 1);
@@ -174,14 +215,21 @@ try
         {
             name = index < statNames.Length ? statNames[index] : "Stat " + index,
             value = creature.statValues[index],
-            selected = extraction.Results[index].Count > 0
+            selected = inferredRemainder && index == inferredRemainderStatIndex
                 ? new
                 {
-                    wild = extraction.Results[index][extraction.ChosenResults[index]].LevelWild,
-                    mutation = extraction.Results[index][extraction.ChosenResults[index]].LevelMut,
-                    domestic = extraction.Results[index][extraction.ChosenResults[index]].LevelDom
+                    wild = inferredRemainderWild,
+                    mutation = 0,
+                    domestic = inferredRemainderDomestic
                 }
-                : null,
+                : extraction.Results[index].Count > 0
+                    ? new
+                    {
+                        wild = extraction.Results[index][extraction.ChosenResults[index]].LevelWild,
+                        mutation = extraction.Results[index][extraction.ChosenResults[index]].LevelMut,
+                        domestic = extraction.Results[index][extraction.ChosenResults[index]].LevelDom
+                    }
+                    : null,
             candidates = extraction.Results[index].Select(result => new
             {
                 wild = result.LevelWild,
@@ -202,6 +250,7 @@ try
         imprint = creature.imprintingBonus,
         validResults = extraction.ValidResults,
         uniqueResults = extraction.UniqueResults,
+        inferredRemainder,
         wildLevelSum = extraction.LevelWildMutSum,
         domesticLevelSum = extraction.LevelDomSum,
         stats,
