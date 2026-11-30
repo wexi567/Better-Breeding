@@ -73,13 +73,13 @@ subprocess.run(
 asb_json = asb_root / "ARKBreedingStats" / "json"
 if not asb_json.is_dir():
     raise FileNotFoundError(f"ARK Smart Breeding data folder is missing: {asb_json}")
-subprocess.run(
+copy_result = subprocess.run(
     ["robocopy", str(asb_json), str(engine_output / "json"), "/E"],
     check=False,
 )
 # Robocopy exit codes 0..7 indicate success.
-# Fail only for actual copy errors.
-# (subprocess.run above is intentionally not check=True.)
+if copy_result.returncode > 7:
+    raise subprocess.CalledProcessError(copy_result.returncode, copy_result.args)
 (ROOT / "dist" / "app" / "VERSION").write_text(
     (ROOT / "VERSION").read_text(encoding="utf-8"),
     encoding="utf-8",
