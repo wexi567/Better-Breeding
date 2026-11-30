@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15 - Recover stats with no ASB candidates
+- Recover a single used stat when ASB cannot produce any wild/domestic allocation candidates, even if its exported stat value is present.
+- Mark the inferred allocation as valid and unique so the Python parser can consume it.
+- Continue requiring every other used stat to have one unambiguous allocation and both remaining level pools to be non-negative.
+
 ## 0.1.14 - Recover missing wild and domestic stat allocations
 - Detect a genuinely missing stat from its unavailable exported value, rather than treating every ASB -1 wild-level marker as missing data.
 - Allow a non-levelable stat with an ASB -1 marker to remain a known zero contribution to the wild-level pool.
