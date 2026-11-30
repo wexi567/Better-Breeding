@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.19 - Species-aware color regions
+- Display only the color regions used by each known ASA species in Overview, Last 15 Exports and Library.
+- Keep all six raw ColorSet values available for parsing and portrait rendering; do not infer region usage from alpha.
+- Use species blueprint metadata from upstream ARK Smart Breeding, merging its base and ASA values datasets; unknown species retain the six-region fallback.
+- Bundle the metadata with the Windows executable and add Griffin, Rex and Maeguana regression tests.
+
+
 ## 0.1.18 - Consistent export and library presentation
 - Render ARK color swatches below the portrait in both Last 15 Exports and Library, with region and ID labels.
 - Remove Imprint, Mutations and Colors columns from Last 15 Exports.
