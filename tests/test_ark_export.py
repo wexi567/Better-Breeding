@@ -323,6 +323,7 @@ DinoAncestorsMale=0
 
 def test_unique_local_rex_allocation_is_not_overridden_by_ambiguous_asb(monkeypatch):
     dino = parse_export(REAL_REX_262, "rex-262.ini")
+    dino.stat_points = {}
     monkeypatch.setattr(
         stat_extractor,
         "_infer_with_asb_bridge",
