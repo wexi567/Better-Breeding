@@ -468,7 +468,7 @@ def test_asb_single_missing_stat_uses_reported_remaining_pool_allocation(monkeyp
             {
                 "name": "Food",
                 "value": 0,
-                "selected": {"wild": 30, "mutation": 0, "domestic": 7},
+                "selected": {"wild": 28, "mutation": 2, "domestic": 7},
                 "candidates": [{"wild": -1, "mutation": 0, "domestic": 0}],
             },
         ],
@@ -486,6 +486,7 @@ def test_asb_single_missing_stat_uses_reported_remaining_pool_allocation(monkeyp
     )
     assert result["status"] == "exact"
     assert result["wild_points"] == {"Health": 70, "Food": 30}
+    assert result["mutation_points"] == {"Health": 0, "Food": 2}
     assert result["domestic_points"] == {"Health": 3, "Food": 7}
     assert "remaining wild/domestic level pools" in result["message"]
 
@@ -535,3 +536,21 @@ def test_unknown_species_keeps_all_color_regions_available():
         "/Game/Mods/Unknown/Dino_Character_BP.Dino_Character_BP_C",
         "UnknownDino",
     ) is None
+
+
+def test_parser_persists_per_stat_mutation_points(monkeypatch):
+    allocation = {
+        "status": "exact",
+        "wild_points": {"Health": 72},
+        "domestic_points": {"Health": 3},
+        "mutation_points": {"Health": 2},
+        "ranges": {},
+        "pool": 72,
+        "message": "Synthetic allocation with a mutation.",
+        "engine": "ARK Smart Breeding",
+    }
+    monkeypatch.setattr(stat_extractor, "infer_stat_points", lambda creature: allocation)
+    dino = parse_export(SAMPLE, "mutation-points.ini")
+    assert dino.stat_points["Health"] == 72  # Legacy combined wild + mutation total.
+    assert dino.stat_mutations == {"Health": 2}
+    assert dino.to_dict()["stat_mutations"] == {"Health": 2}

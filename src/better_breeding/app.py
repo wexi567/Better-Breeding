@@ -1,10 +1,10 @@
 from __future__ import annotations
 import csv, json, sys
 from pathlib import Path
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve
+from PySide6.QtGui import QPixmap, QFont
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
@@ -21,9 +21,17 @@ QListWidget { background:#111720; border:1px solid #29313D; border-radius:8px; p
 QListWidget::item { color:#C8D0DC; padding:12px 10px; border-bottom:1px solid #202936; }
 QListWidget::item:selected { background:#263D56; color:#FFFFFF; border-left:3px solid #398DE5; }
 QListWidget::item:hover:!selected { background:#1C2632; }
-QPushButton#LibraryAction { background:#1A9FFF; color:#07131D; border:0; border-radius:4px; padding:12px 22px; font-weight:700; }
-QPushButton#LibraryAction:hover { background:#48B5FF; }
+QPushButton#LibraryAction { background:#242B36; color:#E7EAF0; border:1px solid #343D4B; border-radius:6px; padding:7px 14px; font-weight:600; }
+QPushButton#LibraryAction:hover { background:#303A49; border-color:#58677C; }
 QFrame#LibraryHero { background:#171E28; border:1px solid #293544; border-radius:10px; }
+QLabel#LibraryCreatureTitle { color:#F3F5F8; font-size:13pt; font-weight:600; }
+QLabel#LibraryChip { background:#222A35; color:#B8C2D0; border:1px solid #394454; border-radius:9px; padding:4px 9px; font-size:9pt; }
+QLabel#LibrarySection { color:#8C96A8; font-size:8pt; font-weight:700; letter-spacing:1px; }
+QTableWidget#LibraryStats { background:transparent; alternate-background-color:#1B222D; border:1px solid #29313D; border-radius:7px; gridline-color:#242B35; }
+QTableWidget#LibraryStats QHeaderView::section { background:#1D232D; color:#AEB8C8; padding:5px 7px; border:0; border-bottom:1px solid #303846; }
+QTableWidget#LibraryStats::item { padding:2px 6px; }
+QProgressBar#WildShare { background:#29313A; border:0; border-radius:2px; }
+QProgressBar#WildShare::chunk { background:#55A879; border-radius:2px; }
 QLabel#Heading { color:#F3F5F8; font-size:15pt; font-weight:600; }
 QPushButton { background:#242B36; border:1px solid #343D4B; border-radius:7px; padding:8px 13px; }
 QPushButton:hover { background:#303A49; border-color:#58677C; }
@@ -47,6 +55,52 @@ def default_export_folder():
             if path.exists():
                 return str(path)
     return ""
+
+class FitPixmapLabel(QLabel):
+    """Keep the source creature artwork fitted when the Library panel resizes."""
+    def __init__(self, text="", parent=None):
+        self._source_pixmap = QPixmap()
+        super().__init__(text, parent)
+
+    def setPixmap(self, pixmap):
+        self._source_pixmap = QPixmap(pixmap)
+        self._fit_source_pixmap()
+
+    def clear(self):
+        self._source_pixmap = QPixmap()
+        super().clear()
+
+    def resizeEvent(self, event):
+        self._fit_source_pixmap()
+        super().resizeEvent(event)
+
+    def _fit_source_pixmap(self):
+        if self._source_pixmap.isNull():
+            return
+        size = self.contentsRect().size()
+        if size.width() <= 0 or size.height() <= 0:
+            return
+        QLabel.setPixmap(self, self._source_pixmap.scaled(
+            size, Qt.KeepAspectRatio, Qt.SmoothTransformation
+        ))
+
+
+class ResponsiveBody(QWidget):
+    """Two-column Library content that stacks when the detail card is narrow."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.box_layout = QBoxLayout(QBoxLayout.LeftToRight, self)
+        self.box_layout.setContentsMargins(0, 0, 0, 0)
+        self.box_layout.setSpacing(12)
+        self._stacked = False
+
+    def resizeEvent(self, event):
+        stacked = self.width() < 560
+        if stacked != self._stacked:
+            self._stacked = stacked
+            self.box_layout.setDirection(QBoxLayout.TopToBottom if stacked else QBoxLayout.LeftToRight)
+        super().resizeEvent(event)
+
 
 class ImportDialog(QDialog):
     def __init__(self, parent=None):
@@ -303,27 +357,37 @@ class MainWindow(QMainWindow):
         hero = QFrame()
         hero.setObjectName("LibraryHero")
         hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(24, 22, 24, 22)
-        hero_layout.setSpacing(12)
-        self.library_portrait = QLabel("Select a creature from your library")
-        self.library_portrait.setAlignment(Qt.AlignCenter)
-        self.library_portrait.setMinimumHeight(170)
-        self.library_portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:8px;color:#8995A6;")
-        hero_layout.addWidget(self.library_portrait, 1)
-        self.library_title = QLabel("Your ARK collection")
-        self.library_title.setObjectName("Heading")
-        hero_layout.addWidget(self.library_title)
-        self.library_subtitle = QLabel("Imported creatures are stored locally on this PC.")
+        hero_layout.setContentsMargins(16, 14, 16, 14)
+        hero_layout.setSpacing(8)
+
+        identity_row = QHBoxLayout()
+        identity_row.setSpacing(10)
+        self.library_title = QLabel("Wybierz dinozaura")
+        self.library_title.setObjectName("LibraryCreatureTitle")
+        self.library_title.setMinimumWidth(0)
+        self.library_title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        identity_row.addWidget(self.library_title, 1)
+        self.library_subtitle = QLabel("Poziom —  ·  —")
         self.library_subtitle.setObjectName("Muted")
-        hero_layout.addWidget(self.library_subtitle)
-        self.library_meta = QLabel("Choose a creature to see its details.")
-        self.library_meta.setObjectName("Muted")
-        hero_layout.addWidget(self.library_meta)
-        points_heading = QLabel("STAT POINTS")
-        points_heading.setObjectName("Muted")
-        hero_layout.addWidget(points_heading)
+        identity_row.addWidget(self.library_subtitle, 0)
+        self.library_identity_chip = QLabel("ID —")
+        self.library_identity_chip.setObjectName("LibraryChip")
+        identity_row.addWidget(self.library_identity_chip, 0)
+        hero_layout.addLayout(identity_row)
+
+        self.library_body = ResponsiveBody()
+        body_layout = self.library_body.box_layout
+
+        stats_panel = QWidget()
+        stats_layout = QVBoxLayout(stats_panel)
+        stats_layout.setContentsMargins(0, 0, 0, 0)
+        stats_layout.setSpacing(5)
+        points_heading = QLabel("STATYSTYKI")
+        points_heading.setObjectName("LibrarySection")
+        stats_layout.addWidget(points_heading)
         self.library_points_table = QTableWidget(0, 4)
-        self.library_points_table.setHorizontalHeaderLabels(["Stat", "Value", "Wild", "Domestic"])
+        self.library_points_table.setObjectName("LibraryStats")
+        self.library_points_table.setHorizontalHeaderLabels(["Statystyka", "Dzikie", "Mutacje", "Wartość"])
         self.library_points_table.verticalHeader().setVisible(False)
         self.library_points_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.library_points_table.setSelectionMode(QTableWidget.NoSelection)
@@ -331,38 +395,49 @@ class MainWindow(QMainWindow):
         self.library_points_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         for column in (1, 2, 3):
             self.library_points_table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
-        self.library_points_table.setMaximumHeight(190)
-        hero_layout.addWidget(self.library_points_table)
-        colors_heading = QLabel("COLOR REGIONS")
-        colors_heading.setObjectName("Muted")
-        hero_layout.addWidget(colors_heading)
-        library_color_grid = QGridLayout()
-        library_color_grid.setContentsMargins(0, 0, 0, 0)
-        library_color_grid.setHorizontalSpacing(8)
-        library_color_grid.setVerticalSpacing(6)
-        self.library_color_labels = []
-        self.library_color_region_labels = []
-        for i in range(6):
-            cell = QVBoxLayout()
-            swatch = QLabel("")
-            swatch.setAlignment(Qt.AlignCenter)
-            swatch.setFixedSize(76, 34)
-            swatch.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;")
-            label = QLabel(f"Region {i}\\nID —")
-            label.setObjectName("Muted")
-            label.setAlignment(Qt.AlignCenter)
-            label.setWordWrap(True)
-            cell.addWidget(swatch, 0, Qt.AlignCenter)
-            cell.addWidget(label)
-            library_color_grid.addLayout(cell, i // 3, i % 3)
-            self.library_color_labels.append(swatch)
-            self.library_color_region_labels.append(label)
-        hero_layout.addLayout(library_color_grid)
-        self.library_open_button = QPushButton("VIEW FULL EXPORT")
+        self.library_points_table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.library_points_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.library_points_table.setFixedHeight(250)
+        self.library_points_table.setToolTip("Kolumna Mutacje pokazuje poziomy domowe przypisane do statystyki; nie każdy poziom domowy pochodzi z mutacji.")
+        stats_layout.addWidget(self.library_points_table)
+        body_layout.addWidget(stats_panel, 7)
+
+        visual_panel = QWidget()
+        visual_layout = QVBoxLayout(visual_panel)
+        visual_layout.setContentsMargins(0, 0, 0, 0)
+        visual_layout.setSpacing(6)
+        preview_heading = QLabel("PODGLĄD")
+        preview_heading.setObjectName("LibrarySection")
+        visual_layout.addWidget(preview_heading)
+        self.library_portrait = FitPixmapLabel("Wybierz dinozaura z biblioteki")
+        self.library_portrait.setAlignment(Qt.AlignCenter)
+        self.library_portrait.setMinimumSize(140, 110)
+        self.library_portrait.setMaximumHeight(148)
+        self.library_portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:8px;color:#8995A6;")
+        visual_layout.addWidget(self.library_portrait)
+        colors_heading = QLabel("KOLORY REGIONÓW")
+        colors_heading.setObjectName("LibrarySection")
+        visual_layout.addWidget(colors_heading)
+        self.library_color_layout = QVBoxLayout()
+        self.library_color_layout.setContentsMargins(0, 0, 0, 0)
+        self.library_color_layout.setSpacing(5)
+        visual_layout.addLayout(self.library_color_layout)
+        visual_layout.addStretch(1)
+        body_layout.addWidget(visual_panel, 3)
+        hero_layout.addWidget(self.library_body, 1)
+
+        footer = QHBoxLayout()
+        self.library_meta = QLabel("Import: —")
+        self.library_meta.setObjectName("Muted")
+        footer.addWidget(self.library_meta, 1)
+        self.library_open_button = QPushButton("Pełny eksport")
         self.library_open_button.setObjectName("LibraryAction")
         self.library_open_button.setEnabled(False)
         self.library_open_button.clicked.connect(self.open_library_details)
-        hero_layout.addWidget(self.library_open_button, 0, Qt.AlignLeft)
+        footer.addWidget(self.library_open_button, 0, Qt.AlignRight)
+        hero_layout.addLayout(footer)
+        self._library_bar_animations = []
+        self._library_payload_cache = {}
         split.addWidget(hero)
         split.setStretchFactor(0, 2)
         split.setStretchFactor(1, 5)
@@ -439,6 +514,141 @@ class MainWindow(QMainWindow):
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 table.setItem(row_index, column, item)
 
+    @staticmethod
+    def format_local_number(value):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return "—"
+        if abs(number - round(number)) < 1e-9:
+            return f"{int(round(number)):,}".replace(",", " ")
+        return f"{number:,.1f}".replace(",", " ").replace(".", ",")
+
+    @staticmethod
+    def _point_display(value):
+        if value is None:
+            return "—"
+        if isinstance(value, (list, tuple)) and len(value) >= 2:
+            return f"{value[0]}–{value[1]}"
+        return str(value)
+
+    def populate_library_stats(self, payload, stats):
+        stat_points = payload.get("stat_points", {}) or {}
+        mutation_points = payload.get("stat_mutations", {}) or {}
+        ranges = payload.get("stat_point_ranges", {}) or {}
+        rows = [
+            ("Health", "Życie"), ("Stamina", "Energia"), ("Oxygen", "Tlen"),
+            ("Food", "Jedzenie"), ("Weight", "Waga"),
+            ("Melee Damage", "Obrażenia"), ("Movement Speed", "Szybkość"),
+        ]
+        wild_estimates = {}
+        for key, value in stat_points.items():
+            try:
+                mutation = float(mutation_points.get(key, 0) or 0)
+                wild_estimates[key] = max(0.0, float(value) - mutation)
+            except (TypeError, ValueError):
+                pass
+        for key, point_range in ranges.items():
+            if key not in wild_estimates:
+                wild_range = point_range.get("wild", [0, 0])
+                try:
+                    wild_estimates[key] = max(0.0, (float(wild_range[0]) + float(wild_range[1])) / 2.0)
+                except (TypeError, ValueError, IndexError):
+                    pass
+        total_wild = sum(wild_estimates.values())
+        self.library_points_table.setRowCount(len(rows))
+        for row_index, (key, label) in enumerate(rows):
+            point_range = ranges.get(key, {}) or {}
+            if key in stat_points:
+                wild_value = max(0, int(stat_points[key]) - int(mutation_points.get(key, 0) or 0))
+            else:
+                wild_value = point_range.get("wild")
+            mutation_value = mutation_points.get(key)
+            wild_estimate = wild_estimates.get(key, 0.0)
+            share = wild_estimate / total_wild if total_wild > 0 else 0.0
+
+            stat_cell = QWidget()
+            stat_layout = QVBoxLayout(stat_cell)
+            stat_layout.setContentsMargins(1, 1, 4, 1)
+            stat_layout.setSpacing(1)
+            stat_name = QLabel(label)
+            stat_name.setStyleSheet("color:#D8DEE8;background:transparent;")
+            stat_layout.addWidget(stat_name)
+            bar = QProgressBar()
+            bar.setObjectName("WildShare")
+            bar.setTextVisible(False)
+            bar.setRange(0, 1000)
+            bar.setFixedHeight(4)
+            bar.setVisible(wild_estimate > 0 and total_wild > 0)
+            stat_layout.addWidget(bar)
+            self.library_points_table.setCellWidget(row_index, 0, stat_cell)
+
+            wild_item = QTableWidgetItem(self._point_display(wild_value))
+            mutation_item = QTableWidgetItem(self._point_display(mutation_value))
+            raw_value = stats.get(key)
+            if raw_value is None:
+                value_text = "—"
+            elif key in ("Melee Damage", "Movement Speed"):
+                value_text = self.format_local_number((float(raw_value) + 1.0) * 100) + "%"
+            else:
+                value_text = self.format_local_number(raw_value)
+            value_item = QTableWidgetItem(value_text)
+            numeric_font = QFont("Consolas", 9)
+            for item in (wild_item, mutation_item, value_item):
+                item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                item.setFont(numeric_font)
+            mutation_item.setToolTip("Liczba poziomów mutacyjnych przypisanych do tej statystyki, jeśli została rozpoznana przez ARK Smart Breeding.")
+            self.library_points_table.setItem(row_index, 1, wild_item)
+            self.library_points_table.setItem(row_index, 2, mutation_item)
+            self.library_points_table.setItem(row_index, 3, value_item)
+            self.library_points_table.setRowHeight(row_index, 31)
+
+            if not bar.isHidden():
+                target = min(950, max(0, round(share * 1000)))
+                animation = QPropertyAnimation(bar, b"value", bar)
+                animation.setDuration(250)
+                animation.setStartValue(0)
+                animation.setEndValue(target)
+                animation.setEasingCurve(QEasingCurve.OutCubic)
+                self._library_bar_animations.append(animation)
+                animation.start()
+
+    def populate_library_color_groups(self, colors, active_regions=None):
+        while self.library_color_layout.count():
+            item = self.library_color_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        colors = colors or {}
+        regions = range(6) if active_regions is None else active_regions
+        grouped = {}
+        for index in regions:
+            color = colors.get(str(index), colors.get(index, {})) or {}
+            color_id = color.get("ark_color_id")
+            if color_id is None or color_id == "":
+                continue
+            key = str(color_id)
+            if key not in grouped:
+                grouped[key] = {"id": color_id, "regions": [], "hex": color.get("hex")}
+            grouped[key]["regions"].append(index)
+        for group in grouped.values():
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(8)
+            dot = QLabel()
+            dot.setFixedSize(12, 12)
+            hex_color = group.get("hex") or "#303946"
+            dot.setStyleSheet(f"background:{hex_color};border:1px solid #566171;border-radius:6px;")
+            row_layout.addWidget(dot)
+            region_text = "".join(f"[{index}]" for index in group["regions"])
+            label = QLabel(f"{region_text} · {group['id']}")
+            label.setObjectName("Muted")
+            label.setToolTip(f"Regiony {', '.join(map(str, group['regions']))} · ID koloru {group['id']}")
+            row_layout.addWidget(label)
+            row_layout.addStretch(1)
+            self.library_color_layout.addWidget(row)
+
     def refresh_library(self):
         if not hasattr(self, "library_list"):
             return
@@ -467,12 +677,13 @@ class MainWindow(QMainWindow):
         else:
             self._library_selected_id = None
             self.library_portrait.clear()
-            self.library_portrait.setText("Your library is empty")
-            self.library_title.setText("No creatures imported")
-            self.library_subtitle.setText("Use Paste export, Import files or Import folder to add creatures.")
+            self.library_portrait.setText("Twoja biblioteka jest pusta")
+            self.library_title.setText("Nie zaimportowano dinozaurów")
+            self.library_subtitle.setText("—")
+            self.library_identity_chip.setText("ID —")
             self.library_meta.setText("")
             self.library_points_table.setRowCount(0)
-            self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, {})
+            self.populate_library_color_groups({})
             self.library_open_button.setEnabled(False)
 
     def show_library_selection(self, current, previous=None):
@@ -484,19 +695,32 @@ class MainWindow(QMainWindow):
             return
         self._library_selected_id = creature_id
         self.library_title.setText(f"{data['species']}  ·  {data['name'] or 'Unnamed'}")
-        self.library_subtitle.setText(f"LEVEL {data['level'] or '?'}  ·  {self.display_sex(data['species'], data['sex'])}  ·  ID {data['identity']}")
-        self.library_meta.setText(f"Imported {data['imported_at'][:10]}")
+        self.library_title.setToolTip(self.library_title.text())
+        self.library_subtitle.setText(f"Lv {data['level'] or '?'}  ·  {self.display_sex(data['species'], data['sex'])}")
+        self.library_identity_chip.setText(f"ID {data['identity']}")
+        self.library_meta.setText(f"Import: {data['imported_at'][:10]}")
         self.library_open_button.setEnabled(True)
-        payload = json.loads(data["payload_json"])
-        colors = json.loads(data["colors_json"])
-        if payload.get("raw_text"):
+        payload = self._library_payload_cache.get(creature_id)
+        if payload is None:
+            payload = json.loads(data["payload_json"])
+            if "stat_mutations" not in payload and payload.get("raw_text"):
+                try:
+                    payload = parse_export(payload["raw_text"], data.get("source_file") or "").to_dict()
+                except Exception:
+                    payload["stat_mutations"] = {}
+            self._library_payload_cache[creature_id] = payload
+        colors = payload.get("colors") or json.loads(data["colors_json"])
+        if payload.get("raw_text") and not payload.get("colors"):
             colors = parse_color_regions(payload["raw_text"])
-        stats = json.loads(data["stats_json"])
-        self.populate_points_table(self.library_points_table, payload, stats)
+        stats = payload.get("stats") or json.loads(data["stats_json"])
+        for animation in self._library_bar_animations:
+            animation.stop()
+        self._library_bar_animations.clear()
+        self.populate_library_stats(payload, stats)
         active_regions = get_active_color_regions(
             payload.get("species_path", ""), payload.get("species_tag", ""), data.get("species", "")
         )
-        self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, colors, active_regions)
+        self.populate_library_color_groups(colors, active_regions)
         self._library_portrait_request_id = creature_id
         self.library_portrait.setPixmap(QPixmap())
         self.library_portrait.setText("Loading creature artwork…")
@@ -513,9 +737,7 @@ class MainWindow(QMainWindow):
         if image_bytes:
             pixmap = QPixmap()
             if pixmap.loadFromData(image_bytes, "PNG"):
-                self.library_portrait.setPixmap(pixmap.scaled(
-                    self.library_portrait.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
-                ))
+                self.library_portrait.setPixmap(pixmap)
                 self.library_portrait.setText("")
                 return
         self.library_portrait.setPixmap(QPixmap())
@@ -549,6 +771,8 @@ class MainWindow(QMainWindow):
         try:
             creature = parse_export(text, source)
             cid, changed = self.db.upsert(creature, source)
+            if changed:
+                self._library_payload_cache.pop(cid, None)
             self.refresh(select_id=cid)
             self.status.setText("Creature imported" if changed else "Creature already up to date")
         except Exception as exc:
@@ -561,6 +785,7 @@ class MainWindow(QMainWindow):
             creature = parse_export(text, p.name)
             cid, changed = self.db.upsert(creature, str(p))
             if changed:
+                self._library_payload_cache.pop(cid, None)
                 self.refresh(select_id=cid)
                 self.status.setText(f"Auto-imported: {creature.species}")
         except Exception as exc:

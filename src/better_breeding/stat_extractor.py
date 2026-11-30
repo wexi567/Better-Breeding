@@ -259,7 +259,8 @@ def _infer_with_asb_bridge(creature):
                 # The desktop ASB extractor displays its chosen candidate (the
                 # possibility nearest the mean wild level), even when alternatives
                 # remain. Preserve the alternatives only as diagnostic metadata.
-                wild_points[name] = int(selected["wild"]) + int(selected.get("mutation", 0))
+                mutation_points[name] = int(selected.get("mutation", 0))
+                wild_points[name] = int(selected["wild"]) + mutation_points[name]
                 domestic_points[name] = int(selected["domestic"])
             elif len(candidates) == 1:
                 wild, domestic = next(iter(candidates))
@@ -287,7 +288,7 @@ def _infer_with_asb_bridge(creature):
         return {
             "status": "exact" if payload.get("uniqueResults") else "ambiguous" if payload.get("validResults") else "unavailable",
             "wild_points": wild_points, "domestic_points": domestic_points,
-            "ranges": ranges, "pool": payload.get("wildLevelSum"),
+            "mutation_points": mutation_points, "ranges": ranges, "pool": payload.get("wildLevelSum"),
             "message": message,
             "engine": "ARK Smart Breeding",
         }

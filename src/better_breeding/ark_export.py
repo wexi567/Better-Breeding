@@ -155,6 +155,7 @@ class CreatureExport:
     mutations_female: int = 0
     stats: dict[str, float] = field(default_factory=dict)
     stat_points: dict[str, int] = field(default_factory=dict)
+    stat_mutations: dict[str, int] = field(default_factory=dict)
     domestic_points: dict[str, int] = field(default_factory=dict)
     stat_point_ranges: dict[str, dict[str, list[int]]] = field(default_factory=dict)
     stat_point_status: str = "unavailable"
@@ -247,6 +248,7 @@ def parse_export(text: str, source_name: str = "") -> CreatureExport:
     from better_breeding.stat_extractor import infer_stat_points
     allocation = infer_stat_points(result)
     result.stat_points = allocation["wild_points"]
+    result.stat_mutations = allocation.get("mutation_points", {})
     result.domestic_points = allocation["domestic_points"]
     result.stat_point_ranges = allocation["ranges"]
     result.stat_point_status = allocation["status"]

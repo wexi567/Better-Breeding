@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20 - Compact Library creature details
+- Reworked the Library detail card into a single-line identity header, compact seven-stat table, smaller creature preview, and grouped color-region rows.
+- Added proportional animated green bars based on base wild points, separate per-stat mutation counts, and localized numeric formatting.
+- Moved import date to the footer beside the full-export action; kept the complete raw export data and existing export flow unchanged.
+- Added responsive stacking for narrow detail panels and regression coverage for the new layout.
+
 ## 0.1.19 - Species-aware color regions
 - Display only the color regions used by each known ASA species in Overview, Last 15 Exports and Library.
 - Keep all six raw ColorSet values available for parsing and portrait rendering; do not infer region usage from alpha.
