@@ -282,6 +282,8 @@ def _infer_with_asb_bridge(creature):
             message = "Possible allocations calculated by ARK Smart Breeding."
         else:
             message = "ARK Smart Breeding found no fully valid allocation."
+        if payload.get("inferredRemainder"):
+            message += " One unresolved stat was recovered from the remaining wild/domestic level pools."
         return {
             "status": "exact" if payload.get("uniqueResults") else "ambiguous" if payload.get("validResults") else "unavailable",
             "wild_points": wild_points, "domestic_points": domestic_points,
