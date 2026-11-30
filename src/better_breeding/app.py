@@ -402,6 +402,7 @@ class MainWindow(QMainWindow):
         self._portrait_request_id = None
         self.detail_title.setText("Select a creature")
         self.detail_sub.setText("Import an ARK export to begin.")
+        self.creature_meta.setText("Imprint: —    •    Mutations: —")
         self.portrait.clear()
         self.portrait.setText("Species portrait not installed")
         self.stats_text.clear()
@@ -451,6 +452,7 @@ class MainWindow(QMainWindow):
                 pass
         self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
         self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {data["sex"]}  ·  ID {data["identity"]}')
+        self.creature_meta.setText(f"Imprint: {((data['imprint'] or 0) * 100):.0f}%    •    Mutations: {data['mutations_male'] + data['mutations_female']}")
         colors = json.loads(data["colors_json"])
         self._portrait_request_id = data["id"]
         self.portrait.setPixmap(QPixmap())
