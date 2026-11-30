@@ -92,3 +92,8 @@ def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
     assert 'mutations or other modifiers are included' in source
     assert 'self.main_tabs.addTab(page, "Library")' in source
     assert 'points_heading = QLabel' not in source
+
+
+def test_import_refreshes_color_breeding_species_folders():
+    source = APP.read_text(encoding="utf-8")
+    assert source.count('self.refresh_color_breeding()') >= 2

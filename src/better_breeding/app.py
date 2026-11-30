@@ -1104,6 +1104,8 @@ class MainWindow(QMainWindow):
             if changed:
                 self._library_payload_cache.pop(cid, None)
             self.refresh(select_id=cid)
+            if changed:
+                self.refresh_color_breeding()
             self.status.setText("Creature imported" if changed else "Creature already up to date")
         except Exception as exc:
             QMessageBox.warning(self, "Import failed", str(exc))
@@ -1117,6 +1119,7 @@ class MainWindow(QMainWindow):
             if changed:
                 self._library_payload_cache.pop(cid, None)
                 self.refresh(select_id=cid)
+                self.refresh_color_breeding()
                 self.status.setText(f"Auto-imported: {creature.species}")
         except Exception as exc:
             self.status.setText(f"Skipped {p.name}: {exc}")
