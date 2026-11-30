@@ -139,6 +139,27 @@ def test_bred_rex_allocation_is_inferred_from_real_export():
 
 
 
+def test_asb_result_takes_precedence_over_raw_dino_level_point_array(monkeypatch):
+    dino = parse_export(REAL_REX_262, "wyvern-asb-precedence.ini")
+    # Simulate NumberOfLevelUpPoints being populated in the export. It must not
+    # short-circuit the canonical ASB wild/domestic solver.
+    dino.stat_points = {"Health": 999, "Melee Damage": 999}
+    asb_result = {
+        "status": "exact",
+        "wild_points": {"Health": 2, "Stamina": 40, "Weight": 20, "Melee Damage": 256},
+        "domestic_points": {"Health": 3, "Stamina": 4, "Weight": 1, "Melee Damage": 50},
+        "ranges": {},
+        "pool": 318,
+        "message": "Unique allocation calculated by ARK Smart Breeding.",
+        "engine": "ARK Smart Breeding",
+    }
+    monkeypatch.setattr(stat_extractor, "_infer_with_asb_bridge", lambda creature: asb_result)
+    result = stat_extractor.infer_stat_points(dino)
+    assert result is asb_result
+    assert sum(result["wild_points"].values()) == 318
+    assert sum(result["domestic_points"].values()) == 58
+
+
 def test_valid_asb_partial_result_is_not_replaced_by_incomplete_local_result(monkeypatch):
     dino = parse_export(REX_EXPORT, "rex-asb-precedence.ini")
     dino.stat_points = {}
