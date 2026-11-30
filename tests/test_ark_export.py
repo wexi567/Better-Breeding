@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 from better_breeding.ark_export import parse_export
 from better_breeding.database import CreatureDatabase
 from better_breeding.portraits import render_portrait
+from better_breeding.species_images import choose_image_name
 from better_breeding.watcher import ExportWatcher
 from PySide6.QtCore import QCoreApplication
 from PIL import Image
@@ -52,6 +53,46 @@ DinoAncestorsCount=2
 DinoAncestorsMale=0
 """
 
+REX_EXPORT = """;METADATA=(Diff=true, UseCommands=true)
+
+[Dino Data]
+DinoID1=336448009
+DinoID2=57348529
+DinoClass=/Game/PrimalEarth/Dinos/Rex/Rex_Character_BP.Rex_Character_BP_C
+DinoNameTag=Rex
+bIsFemale=False
+bNeutered=False
+TamerString=GTX 1050 4GB enjoyers
+TamedName=
+ImprinterName=Eric Extintion
+RandomMutationsMale=0
+RandomMutationsFemale=0
+BabyAge=1
+CharacterLevel=204
+DinoImprintingQuality=1
+
+[Colorization]
+ColorSet[0]=(R=0.005000,G=0.005000,B=0.005000,A=0.000000)
+
+[Max Character Status Values]
+Health=45604.6523
+Stamina=1428
+Torpidity=17484.502
+Oxygen=150
+Food=3600.00024
+Water=120.000008
+Temperature=0
+Weight=1008.00006
+Melee Damage=4.31058121
+Movement Speed=0
+Fortitude=0
+Crafting Skill=0
+
+[Dino Ancestry]
+DinoAncestorsCount=0
+DinoAncestorsMale=0
+"""
+
 def test_parse_export():
     dino = parse_export(SAMPLE, "ptera.ini")
     assert dino.species == "Ptera"
@@ -68,6 +109,41 @@ def test_parse_export():
     assert dino.colors[1]["linear_rgba"][:3] == [1.0, 0.475, 0.3]
     assert dino.mutations_male == 1
     assert dino.ancestry["DinoAncestorsCount"] == "2"
+
+def test_bred_rex_allocation_is_inferred_from_real_export():
+    dino = parse_export(REX_EXPORT, "rex.ini")
+    assert dino.stat_point_status == "exact"
+    assert dino.stat_point_pool == 140
+    assert dino.stat_points == {
+        "Health": 47,
+        "Stamina": 24,
+        "Oxygen": 0,
+        "Food": 0,
+        "Weight": 34,
+        "Melee Damage": 35,
+        "Movement Speed": 0,
+    }
+    assert dino.domestic_points == {
+        "Health": 43,
+        "Stamina": 0,
+        "Oxygen": 0,
+        "Food": 0,
+        "Weight": 0,
+        "Melee Damage": 20,
+        "Movement Speed": 0,
+    }
+
+
+def test_species_image_lookup_is_exact_and_does_not_confuse_prefixes():
+    names = [
+        "Rex_ASA.png", "Rex_ASA_m.png",
+        "Raptor_ASA.png", "Raptor_ASA_m.png",
+        "Megaraptor_ASA.png", "Megaraptor_ASA_m.png",
+    ]
+    assert choose_image_name(names, "Raptor", "Raptor", "/Game/Dinos/Raptor_Character_BP.Raptor_Character_BP_C") == "Raptor_ASA.png"
+    assert choose_image_name(names, "Rex", "Rex", "/Game/Dinos/Rex_Character_BP.Rex_Character_BP_C") == "Rex_ASA.png"
+    assert choose_image_name(names, "Megalosaurus", "Megalosaurus", "/Game/Dinos/Megalosaurus_Character_BP.Megalosaurus_Character_BP_C") is None
+
 
 def test_rejects_non_ark_ini():
     try:
