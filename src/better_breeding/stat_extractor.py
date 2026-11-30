@@ -7,7 +7,6 @@ creature level produce a consistent, unique solution.
 from __future__ import annotations
 
 import json
-import math
 import re
 import struct
 from functools import lru_cache
@@ -123,7 +122,7 @@ def _wild_level_pool(creature, profile, imprint):
     imprint_stat = float(imprint_values[torpor_index]) if torpor_index < len(imprint_values) else 0.0
     imprint_multiplier = 1.0 + imprint_stat * imprint
     add_when_tamed = add_raw * tam
-    affinity_factor = 1.0 + max(0.0, mult_raw * tmm)
+    affinity_factor = 1.0 + mult_raw * tmm
     tbhm = 1.0
     unscaled = (value / affinity_factor - add_when_tamed) / (tbhm * imprint_multiplier * base)
     estimate = (unscaled - 1.0) / inc_wild
