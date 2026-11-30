@@ -67,6 +67,89 @@ try
         out changed,
         Troodonism.AffectedStats.None);
 
+    // Mirror the desktop ASB extractor's post-processing. ExtractLevels() alone
+    // returns raw possibilities; the GUI additionally filters impossible level
+    // distributions and selects the most probable candidate nearest the mean.
+    extraction.RemoveImpossibleTEsAccordingToMaxWildLevel(collection.maxWildLevel);
+    if (!extraction.SetStatLevelBoundsAndFilter(out var statIssue))
+        throw new InvalidDataException("ASB level-bound filtering failed for stat index " + statIssue);
+
+    var statsWithLevels = Enumerable.Range(0, Stats.StatsCount)
+        .Count(index => index != Stats.Torpidity && creature.Species.CanLevelUpWildOrHaveMutations(index));
+    var meanWildLevel = statsWithLevels > 0
+        ? Math.Round((double)extraction.LevelWildMutSum / statsWithLevels, 1)
+        : 0;
+    for (var index = 0; index < Stats.StatsCount; index++)
+    {
+        if (index == Stats.Torpidity || extraction.Results[index].Count == 0)
+            continue;
+        var chosen = 0;
+        for (var candidate = 1; candidate < extraction.Results[index].Count; candidate++)
+        {
+            if (Math.Abs(meanWildLevel - extraction.Results[index][candidate].LevelWild)
+                < Math.Abs(meanWildLevel - extraction.Results[index][chosen].LevelWild))
+                chosen = candidate;
+        }
+        extraction.ChosenResults[index] = chosen;
+    }
+
+    // ASB adjusts the selected melee domestic result if it is the one that makes
+    // the domestic pool sum valid after the mean-level selections.
+    var domesticChosenSum = Enumerable.Range(0, Stats.StatsCount)
+        .Where(index => index != Stats.Torpidity && extraction.Results[index].Count > 0)
+        .Sum(index => extraction.Results[index][extraction.ChosenResults[index]].LevelDom);
+    if (domesticChosenSum != extraction.LevelDomSum
+        && extraction.Results[Stats.MeleeDamageMultiplier].Count > 0)
+    {
+        domesticChosenSum -= extraction.Results[Stats.MeleeDamageMultiplier]
+            [extraction.ChosenResults[Stats.MeleeDamageMultiplier]].LevelDom;
+        for (var candidate = 0; candidate < extraction.Results[Stats.MeleeDamageMultiplier].Count; candidate++)
+        {
+            if (domesticChosenSum + extraction.Results[Stats.MeleeDamageMultiplier][candidate].LevelDom
+                == extraction.LevelDomSum)
+            {
+                extraction.ChosenResults[Stats.MeleeDamageMultiplier] = candidate;
+                break;
+            }
+        }
+    }
+
+    // Match ASB's special case: if every stat is known and only one stat has
+    // multiple possibilities, use the remaining wild-level pool to resolve it.
+    if (extraction.Results.All(results => results.Count >= 1 && results[0].LevelWild != -1))
+    {
+        var nonUnique = extraction.Results.Select((results, index) => (results, index))
+            .Where(item => item.results.Count != 1).ToArray();
+        if (nonUnique.Length == 1)
+        {
+            var statIndex = nonUnique[0].index;
+            var wildLevelsToDistribute = extraction.Results[Stats.Torpidity][0].LevelWild;
+            for (var index = 0; index < Stats.StatsCount; index++)
+            {
+                if (index != Stats.Torpidity && index != statIndex)
+                    wildLevelsToDistribute -= extraction.Results[index][0].LevelWild
+                        + extraction.Results[index][0].LevelMut;
+            }
+            var selectedDomestic = extraction.Results[statIndex][extraction.ChosenResults[statIndex]].LevelDom;
+            if (wildLevelsToDistribute >= 0)
+            {
+                for (var candidate = 0; candidate < extraction.Results[statIndex].Count; candidate++)
+                {
+                    var item = extraction.Results[statIndex][candidate];
+                    if (item.LevelWild == wildLevelsToDistribute && item.LevelDom == selectedDomestic)
+                    {
+                        extraction.ChosenResults[statIndex] = candidate;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    extraction.UniqueResults = extraction.Results
+        .Where((results, index) => index != Stats.Torpidity)
+        .All(results => results.Count <= 1);
+
     var statNames = new[] { "Health", "Stamina", "Torpidity", "Oxygen", "Food", "Water", "Temperature", "Weight", "Melee Damage", "Movement Speed", "Fortitude", "Crafting Skill" };
     var stats = Enumerable.Range(0, Stats.StatsCount)
         .Where(index => index != Stats.Torpidity)
@@ -74,6 +157,14 @@ try
         {
             name = index < statNames.Length ? statNames[index] : "Stat " + index,
             value = creature.statValues[index],
+            selected = extraction.Results[index].Count > 0
+                ? new
+                {
+                    wild = extraction.Results[index][extraction.ChosenResults[index]].LevelWild,
+                    mutation = extraction.Results[index][extraction.ChosenResults[index]].LevelMut,
+                    domestic = extraction.Results[index][extraction.ChosenResults[index]].LevelDom
+                }
+                : null,
             candidates = extraction.Results[index].Select(result => new
             {
                 wild = result.LevelWild,
