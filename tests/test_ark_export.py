@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
-from better_breeding.ark_export import parse_export
+from better_breeding.ark_export import parse_export, get_active_color_regions
 from better_breeding import stat_extractor
 from better_breeding.database import CreatureDatabase
 from better_breeding.portraits import render_portrait
@@ -512,3 +512,26 @@ def test_color_region_parser_reads_ids_without_stat_solver():
     )
     assert colors[0]["ark_color_id"] == 1
     assert colors[1]["ark_color_id"] == 131
+
+
+
+def test_species_color_regions_follow_upstream_asa_metadata():
+    assert get_active_color_regions(
+        "/Game/PrimalEarth/Dinos/Griffin/Griffin_Character_BP.Griffin_Character_BP_C",
+        "Griffin",
+    ) == [0, 4, 5]
+    assert get_active_color_regions(
+        "/Game/PrimalEarth/Dinos/Rex/Rex_Character_BP.Rex_Character_BP_C",
+        "Rex",
+    ) == [0, 1, 4, 5]
+    assert get_active_color_regions(
+        "/Game/ASA/Dinos/Maelizard/Maelizard_Character_BP.Maelizard_Character_BP_C",
+        "Maelizard",
+    ) == [0, 2, 3, 4, 5]
+
+
+def test_unknown_species_keeps_all_color_regions_available():
+    assert get_active_color_regions(
+        "/Game/Mods/Unknown/Dino_Character_BP.Dino_Character_BP_C",
+        "UnknownDino",
+    ) is None
