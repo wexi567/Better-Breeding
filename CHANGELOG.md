@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 - Portrait matching and stat allocations
+- Improve species image matching across ASA naming variants and case differences.
+- Display exported level-up point allocations beside each creature stat.
+- Add regression coverage for indexed NumberOfLevelUpPoints values.
+
 ## 0.1.1 - Reliability and library improvements
 - Wait for export files to stabilize before automatic import.
 - Disabling auto-import no longer triggers an import scan.
