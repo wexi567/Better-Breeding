@@ -33,6 +33,7 @@ try
     // Values.LoadValues so official ASA expansion values (including ASA-only
     // species such as Maeguana) are registered in the species database.
     var modsManifest = ModsManifest.TryLoadModManifestFile().GetAwaiter().GetResult();
+    modsManifest.Initialize();
     values.SetModsManifest(modsManifest);
     values = values.LoadValues(true, out var loadError, out var loadTitle);
     if (!string.IsNullOrWhiteSpace(loadError))
