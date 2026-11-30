@@ -111,7 +111,7 @@ def parse_export(text: str, source_name: str = "") -> CreatureExport:
     # The indexes follow the same order as STAT_KEYS.
     dino_data = sections.get("dino data", {})
     for key, value in dino_data.items():
-        match = re.fullmatch(r"NumberOfLevelUpPoints\\[(\\d+)\\]", key, re.I)
+        match = re.fullmatch(r"NumberOfLevelUpPoints\[(\d+)\]", key, re.I)
         if match:
             index = int(match.group(1))
             points = number(value)
@@ -120,7 +120,7 @@ def parse_export(text: str, source_name: str = "") -> CreatureExport:
     # Some export versions serialize the array as a comma-separated value.
     packed_points = next((v for k, v in dino_data.items() if k.lower() == "numberofleveluppoints"), None)
     if packed_points and not result.stat_points:
-        packed = re.findall(r"-?\\d+", packed_points)
+        packed = re.findall(r"-?\d+", packed_points)
         for index, value in enumerate(packed[:len(STAT_KEYS)]):
             result.stat_points[STAT_KEYS[index]] = max(0, int(value))
     stat_map = {k.lower(): v for k, v in stats.items()}
