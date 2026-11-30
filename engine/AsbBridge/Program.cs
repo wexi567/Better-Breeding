@@ -29,15 +29,22 @@ try
 
     Ark.SetUndefinedColorId(true);
     var values = Values.V;
-    // Match the upstream WinForms startup: load the bundled manifest before
-    // Values.LoadValues so official ASA expansion values (including ASA-only
-    // species such as Maeguana) are registered in the species database.
+    // Reproduce the upstream startup sequence. The manifest must be initialized
+    // before loading values, and ASA-values.json is a non-expansion official file,
+    // so Values.LoadValues() does not load it automatically.
     var modsManifest = ModsManifest.TryLoadModManifestFile().GetAwaiter().GetResult();
     modsManifest.Initialize();
     values.SetModsManifest(modsManifest);
     values = values.LoadValues(true, out var loadError, out var loadTitle);
     if (!string.IsNullOrWhiteSpace(loadError))
         throw new InvalidOperationException((loadTitle ?? "ASB values") + ": " + loadError);
+
+    if (!values.LoadModValues(new[] { "ASA-values.json" }, false, out var loadedMods, out var modLoadMessage)
+        || !loadedMods.Any(mod => mod.Id == Ark.Asa))
+    {
+        throw new InvalidDataException(
+            "ASB could not load official ASA species values from ASA-values.json. " + modLoadMessage);
+    }
 
     var collection = new CreatureCollection
     {
