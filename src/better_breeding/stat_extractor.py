@@ -9,6 +9,9 @@ from __future__ import annotations
 import json
 import re
 import struct
+import subprocess
+import sys
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -198,6 +201,92 @@ def _reachable(candidates, target_wild, target_domestic):
     return possible, solution_count, (min(used_wild), max(used_wild)), (min(used_domestic), max(used_domestic))
 
 
+def _asb_bridge_path():
+    candidates = []
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).resolve().parent / "engine" / "AsbBridge.exe")
+    root = Path(__file__).resolve().parents[2]
+    candidates.append(root / "dist" / "app" / "engine" / "AsbBridge.exe")
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def _infer_with_asb_bridge(creature):
+    bridge = _asb_bridge_path()
+    if bridge is None or not getattr(creature, "raw_text", ""):
+        return None
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".ini", encoding="utf-8", delete=False) as handle:
+            handle.write(creature.raw_text)
+            temp_path = handle.name
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        completed = subprocess.run(
+            [str(bridge), temp_path],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=90,
+            creationflags=flags,
+            check=False,
+        )
+        payload = json.loads(completed.stdout.strip().splitlines()[-1])
+        if not payload.get("ok"):
+            return {
+                "status": "unavailable", "wild_points": {}, "domestic_points": {},
+                "ranges": {}, "pool": None,
+                "message": "ARK Smart Breeding engine: " + str(payload.get("error", "Unknown error")),
+            }
+        wild_points, domestic_points, ranges = {}, {}, {}
+        unresolved = []
+        for stat in payload.get("stats", []):
+            name = stat.get("name", "Unknown")
+            candidates = {
+                (int(item["wild"]), int(item["domestic"]))
+                for item in stat.get("candidates", [])
+            }
+            if len(candidates) == 1:
+                wild, domestic = next(iter(candidates))
+                wild_points[name] = wild
+                domestic_points[name] = domestic
+            elif len(candidates) > 1:
+                wild_values = [item[0] for item in candidates]
+                domestic_values = [item[1] for item in candidates]
+                ranges[name] = {
+                    "wild": [min(wild_values), max(wild_values)],
+                    "domestic": [min(domestic_values), max(domestic_values)],
+                }
+            elif stat.get("value", 0) > 0 and name not in ("Torpidity", "Temperature", "Water", "Fortitude", "Crafting Skill"):
+                unresolved.append(name)
+        if unresolved:
+            message = "ARK Smart Breeding could not resolve: " + ", ".join(unresolved) + "."
+        elif payload.get("uniqueResults"):
+            message = "Unique allocation calculated by ARK Smart Breeding."
+        elif payload.get("validResults"):
+            message = "Possible allocations calculated by ARK Smart Breeding."
+        else:
+            message = "ARK Smart Breeding found no fully valid allocation."
+        return {
+            "status": "exact" if payload.get("uniqueResults") else "partial" if payload.get("validResults") else "unavailable",
+            "wild_points": wild_points, "domestic_points": domestic_points,
+            "ranges": ranges, "pool": payload.get("wildLevelSum"),
+            "message": message,
+            "engine": "ARK Smart Breeding",
+        }
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, IndexError) as exc:
+        return {
+            "status": "unavailable", "wild_points": {}, "domestic_points": {},
+            "ranges": {}, "pool": None,
+            "message": "ARK Smart Breeding engine failed: " + str(exc),
+        }
+    finally:
+        if temp_path:
+            try:
+                Path(temp_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def infer_stat_points(creature):
     """Return wild/domestic allocations or a precise reason why they cannot be inferred."""
     if creature.stat_points:
@@ -205,6 +294,9 @@ def infer_stat_points(creature):
             "status": "direct", "wild_points": dict(creature.stat_points),
             "domestic_points": {}, "ranges": {}, "pool": None, "message": "Read directly from export.",
         }
+    asb_result = _infer_with_asb_bridge(creature)
+    if asb_result is not None:
+        return asb_result
     profile = _profile(creature)
     if not profile:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
