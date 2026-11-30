@@ -168,10 +168,11 @@ try
     // domestic level pools. This is conservation-based inference, not guessing.
     var unknownStatIndices = Enumerable.Range(0, Stats.StatsCount)
         .Where(index => index != Stats.Torpidity
-            && creature.Species.CanLevelUpWildOrHaveMutations(index)
-            && creature.statValues[index] <= 0
-            && extraction.Results[index].Count == 1
-            && extraction.Results[index][0].LevelWild < 0)
+            && creature.Species.UsesStat(index)
+            && (extraction.Results[index].Count == 0
+                || (creature.statValues[index] <= 0
+                    && extraction.Results[index].Count == 1
+                    && extraction.Results[index][0].LevelWild < 0)))
         .ToArray();
     var inferredRemainderStatIndex = -1;
     var inferredRemainderWild = 0;
@@ -253,8 +254,8 @@ try
         level = creature.level,
         bred = creature.isBred,
         imprint = creature.imprintingBonus,
-        validResults = extraction.ValidResults,
-        uniqueResults = extraction.UniqueResults,
+        validResults = extraction.ValidResults || inferredRemainder,
+        uniqueResults = extraction.UniqueResults || inferredRemainder,
         inferredRemainder,
         wildLevelSum = extraction.LevelWildMutSum,
         domesticLevelSum = extraction.LevelDomSum,
