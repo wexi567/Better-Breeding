@@ -70,15 +70,6 @@ values_source = values_source.replace(
 )
 asb_values.write_text(values_source, encoding="utf-8")
 
-asb_manifest = asb_root / "ARKBreedingStats" / "mods" / "ModsManifest.cs"
-manifest_source = asb_manifest.read_text(encoding="utf-8-sig")
-manifest_source = manifest_source.replace(
-    "        internal void Initialize()",
-    "        public void Initialize()",
-    1,
-)
-asb_manifest.write_text(manifest_source, encoding="utf-8")
-
 engine_output = ROOT / "dist" / "app" / "engine"
 engine_output.mkdir(parents=True, exist_ok=True)
 subprocess.run(
