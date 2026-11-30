@@ -250,11 +250,18 @@ def _infer_with_asb_bridge(creature):
             name = stat.get("name", "Unknown")
             if name == "Torpidity":
                 continue
+            selected = stat.get("selected")
             candidates = {
                 (int(item["wild"]), int(item["domestic"]))
                 for item in stat.get("candidates", [])
             }
-            if len(candidates) == 1:
+            if selected is not None:
+                # The desktop ASB extractor displays its chosen candidate (the
+                # possibility nearest the mean wild level), even when alternatives
+                # remain. Preserve the alternatives only as diagnostic metadata.
+                wild_points[name] = int(selected["wild"]) + int(selected.get("mutation", 0))
+                domestic_points[name] = int(selected["domestic"])
+            elif len(candidates) == 1:
                 wild, domestic = next(iter(candidates))
                 wild_points[name] = wild
                 domestic_points[name] = domestic
