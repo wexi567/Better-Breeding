@@ -60,16 +60,35 @@ def _candidate_names(tag, species, blueprint):
             result.append(value)
     return result
 
+def _normal_name(value):
+    return re.sub(r"[^a-z0-9]", "", value.lower())
+
+
 def ensure_species_images(tag: str, species: str, blueprint: str = ""):
     names = _index()
     bases = {name for name in names if name.lower().endswith("_asa.png") and not name.lower().endswith("_asa_m.png")}
+    # GitHub filenames are case-sensitive; build a normalized index so exports
+    # with different capitalization, spaces or punctuation still resolve.
+    normalized = {}
+    for name in bases:
+        stem = name[:-8]  # remove "_ASA.png"
+        normalized.setdefault(_normal_name(stem), []).append(name)
     chosen = None
     for candidate in _candidate_names(tag, species, blueprint):
         exact = candidate + "_ASA.png"
         if exact in bases:
             chosen = exact
             break
-        matches = sorted(n for n in bases if n.lower().startswith(candidate.lower() + "_") and "_asa" in n.lower())
+        matches = normalized.get(_normal_name(candidate), [])
+        if matches:
+            chosen = sorted(matches, key=lambda n: (n.lower().startswith("aberrant "), len(n), n.lower()))[0]
+            break
+        # Some ASA exports use a blueprint-derived name with an extra suffix.
+        key = _normal_name(candidate)
+        matches = sorted(
+            n for n in bases
+            if _normal_name(n[:-8]).startswith(key) or key.startswith(_normal_name(n[:-8]))
+        )
         if matches:
             chosen = matches[0]
             break
@@ -77,6 +96,9 @@ def ensure_species_images(tag: str, species: str, blueprint: str = ""):
         return None
     mask_name = chosen[:-4] + "_m.png"
     if mask_name not in names:
+        by_lower = {name.lower(): name for name in names}
+        mask_name = by_lower.get(mask_name.lower())
+    if not mask_name:
         return None
     folder = CACHE / re.sub(r"[^A-Za-z0-9_-]", "_", chosen[:-4])
     base_path, mask_path = folder / "base.png", folder / "mask.png"
