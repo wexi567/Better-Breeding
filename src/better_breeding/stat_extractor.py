@@ -245,7 +245,7 @@ def infer_stat_points(creature):
     skip_wild = int(profile.get("skipWildLevelStats", 512) or 0)
     displayed = int(profile.get("displayedStats", 927) or 0)
     raw_stats = profile.get("fullStatsRaw") or []
-    names, candidates = [], []
+    names, candidates, unresolved = [], [], []
     for index, name in enumerate(STAT_KEYS):
         if index == 2:
             continue  # Torpidity determines the total wild pool; it is not an allocated stat.
@@ -276,12 +276,15 @@ def infer_stat_points(creature):
                 if calculated is not None and abs(calculated - value) <= tolerance:
                     choices.append((wild, domestic))
         if not choices:
-            return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
-                    "pool": wild_pool,
-                    "message": f"{name} does not match the official/default ASA stat formula. Check server multipliers or the export."}
+            unresolved.append(name)
+            continue
         names.append(name)
         candidates.append(choices)
 
+    if not candidates:
+        return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
+                "pool": wild_pool,
+                "message": "No exported stat matches the active ASA species formulas. Unresolved: " + ", ".join(unresolved)}
     solved = _reachable(candidates, wild_pool, domestic_pool)
     if solved is None:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
@@ -311,10 +314,12 @@ def infer_stat_points(creature):
     if status == "exact":
         message = "Unique allocation found."
     elif status == "partial":
-        message = (f"Stat values match, but {unallocated['wild'][0]}–{unallocated['wild'][1]} wild and "
+        message = (f"Partial allocation: {unallocated['wild'][0]}–{unallocated['wild'][1]} wild and "
                    f"{unallocated['domestic'][0]}–{unallocated['domestic'][1]} domestic levels remain unassigned.")
     else:
         message = "More than one allocation matches the exported values."
+    if unresolved:
+        message += " Unresolved formula(s): " + ", ".join(unresolved) + "."
     return {
         "status": status, "wild_points": wild_points, "domestic_points": domestic_points,
         "ranges": ranges, "pool": wild_pool, "unallocated_points": unallocated,
