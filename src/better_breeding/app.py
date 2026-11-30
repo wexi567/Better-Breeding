@@ -364,7 +364,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def format_color_summary(colors):
         return "  ·  ".join(
-            f"Region {i} · ID {colors.get(str(i), {}).get('ark_color_id', '—')}"
+            f"Region {i} · ID {colors.get(str(i), colors.get(i, {})).get('ark_color_id', '—')}"
             for i in range(6)
         )
 
@@ -456,7 +456,7 @@ class MainWindow(QMainWindow):
         stats = payload.get("stats", json.loads(data["stats_json"]))
         self.populate_points_table(self.library_points_table, payload, stats)
         for i in range(6):
-            color = colors.get(str(i), {})
+            color = colors.get(str(i), colors.get(i, {}))
             color_id = color.get("ark_color_id")
             self.library_colors_table.setItem(i, 0, QTableWidgetItem(f"Region {i}"))
             self.library_colors_table.setItem(i, 1, QTableWidgetItem(str(color_id) if color_id is not None else "—"))
