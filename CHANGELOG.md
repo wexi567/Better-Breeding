@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 - Interface layout and stat recognition
+- Move the creature library to the right and give the selected creature details the wider left pane.
+- Let the Overview allocation table use the available vertical space instead of leaving a large empty area below it.
+- Match species stat profiles case-insensitively against the exported blueprint path.
+- Recognize fully matured bred creatures when the export includes BabyAge=1, even if imprint is zero and ImprinterName is empty.
+- Stop treating Crafting Skill as a percentage stat during point extraction.
+
+
 ## 0.1.4 - Carcha stat correction, complete portrait matching and Overview allocations
 - Correct Carcharodontosaurus Health taming-additive handling using its species-specific ASA multiplier.
 - Account for hidden wild Movement Speed levels instead of dropping them from the level pool.
