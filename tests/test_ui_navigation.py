@@ -29,7 +29,7 @@ def test_library_displays_stat_points_and_region_color_ids():
     assert 'self.library_points_table = QTableWidget(0, 4)' in source
     assert 'self.library_color_labels = []' in source
     assert 'self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, colors)' in source
-    assert 'Region {index}\\\\nID' in source
+    assert 'region_labels[index].setText(f"Region {index}\\nID' in source
 
 
 def test_recent_exports_hide_imprint_mutations_and_colors_columns():
