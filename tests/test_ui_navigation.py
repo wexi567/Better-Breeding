@@ -86,7 +86,7 @@ def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
     assert 'self.db.list()' in source
     assert 'self.breeding_species_list.currentItemChanged.connect(self.show_color_breeding_species)' in source
     assert 'get_active_color_regions(' in source
-    assert 'self._breeding_targets[region] = sorted(options)[index]' in source
+    assert 'grid.addWidget(tile, index // 5, index % 5)' in source
     assert 'rank_breeding_pairs(creatures, targets, 12)' in source
     assert 'Creatures with unknown sex are not treated as breeding partners.' in source
     assert 'mutations or other modifiers are included' in source
@@ -97,3 +97,17 @@ def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
 def test_import_refreshes_color_breeding_species_folders():
     source = APP.read_text(encoding="utf-8")
     assert source.count('self.refresh_color_breeding()') >= 2
+
+
+def test_color_picker_uses_five_column_id_swatches():
+    source = APP.read_text(encoding="utf-8")
+    assert 'tile = QPushButton(f"ID {color_id}")' in source
+    assert 'index // 5, index % 5' in source
+    assert 'QScrollArea()' in source
+
+
+def test_breeding_planner_is_visual_and_selectable():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.breeding_plan_scene.selectionChanged.connect(self.show_breeding_plan_step)' in source
+    assert 'plan_color_breeding(creatures, targets, max_generations=4)' in source
+    assert 'rect.setFlag(QGraphicsRectItem.ItemIsSelectable, True)' in source
