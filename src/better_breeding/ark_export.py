@@ -47,6 +47,7 @@ class CreatureExport:
     mutations_male: int = 0
     mutations_female: int = 0
     stats: dict[str, float] = field(default_factory=dict)
+    stat_points: dict[str, int] = field(default_factory=dict)
     colors: dict[int, dict[str, Any]] = field(default_factory=dict)
     ancestry: dict[str, Any] = field(default_factory=dict)
     extra: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -106,6 +107,22 @@ def parse_export(text: str, source_name: str = "") -> CreatureExport:
         mutations_female=int(number(get("dino data", "RandomMutationsFemale")) or 0),
         raw_text=text)
     stats = sections.get("max character status values", {})
+    # ARK stores wild/earned level allocations as indexed values in Dino Data.
+    # The indexes follow the same order as STAT_KEYS.
+    dino_data = sections.get("dino data", {})
+    for key, value in dino_data.items():
+        match = re.fullmatch(r"NumberOfLevelUpPoints\\[(\\d+)\\]", key, re.I)
+        if match:
+            index = int(match.group(1))
+            points = number(value)
+            if 0 <= index < len(STAT_KEYS) and points is not None:
+                result.stat_points[STAT_KEYS[index]] = max(0, int(points))
+    # Some export versions serialize the array as a comma-separated value.
+    packed_points = next((v for k, v in dino_data.items() if k.lower() == "numberofleveluppoints"), None)
+    if packed_points and not result.stat_points:
+        packed = re.findall(r"-?\\d+", packed_points)
+        for index, value in enumerate(packed[:len(STAT_KEYS)]):
+            result.stat_points[STAT_KEYS[index]] = max(0, int(value))
     stat_map = {k.lower(): v for k, v in stats.items()}
     for label in STAT_KEYS:
         value = number(stat_map.get(label.lower()))
