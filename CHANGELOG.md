@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12 - Match ASB desktop stat locks
+- Mirror ARK Smart Breeding's default domestic-level zero locks for Food and Oxygen in the headless bridge.
+- Preserve the Maeguana AKAGAMI allocation regression checks against the ASB desktop reference.
+
 ## 0.1.11 - Official ASA species loading in the ASB bridge
 - Load the bundled upstream ARK Smart Breeding mods manifest before initializing species values, ensuring ASA-only creatures such as Maeguana are recognized.
 - Add the AKAGAMI Maeguana export as a Windows ASB integration regression test.
