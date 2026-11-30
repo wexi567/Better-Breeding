@@ -196,9 +196,16 @@ def infer_stat_points(creature):
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
                 "pool": None, "message": "No matching ASA species stat profile for this blueprint."}
 
+    ancestry = getattr(creature, "ancestry", {}) or {}
+    try:
+        has_ancestor_count = int(float(ancestry.get("DinoAncestorsCount", 0) or 0)) > 0
+    except (TypeError, ValueError):
+        has_ancestor_count = False
+    parent_data = (ancestry.get("DinoAncestorsMale", "") or "").strip() not in ("", "0")
     is_bred = bool((getattr(creature, "imprinter", "") or "").strip()
                    or (creature.imprint is not None and creature.imprint > 0)
-                   or (creature.baby_age is not None and creature.baby_age < 1))
+                   or (creature.baby_age is not None and creature.baby_age < 1)
+                   or has_ancestor_count or parent_data)
     if not is_bred:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
                 "pool": None, "message": "Taming effectiveness is not present in this export; exact points cannot be inferred safely."}
@@ -230,10 +237,11 @@ def infer_stat_points(creature):
             continue  # Torpidity determines the total wild pool; it is not an allocated stat.
         raw = raw_stats[index] if index < len(raw_stats) else None
         value = _stat_value(creature, index)
-        if raw is None or value is None:
+        if raw is None or not (displayed & (1 << index)):
             continue
-        if not (displayed & (1 << index)):
-            continue
+        if value is None:
+            return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
+                    "pool": wild_pool, "message": f"The export is missing the active {name} stat value."}
         if value <= 0:
             return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
                     "pool": wild_pool, "message": f"The exported {name} value is missing or invalid."}
