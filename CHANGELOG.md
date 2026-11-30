@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.13 - Recover one unresolved stat from level pools
+- When exactly one stat value is unavailable and every other stat has a unique allocation, infer the missing stat's wild and domestic points from the remaining level pools.
+- Keep the allocation unresolved if more than one stat is unknown, another stat is ambiguous, or either remainder would be negative.
+- Explain when a point allocation was recovered by level-pool remainder rather than directly matched to a stat value.
+
 ## 0.1.12 - Match ASB desktop stat locks
 - Mirror ARK Smart Breeding's default domestic-level zero locks for Food and Oxygen in the headless bridge.
 - Preserve the Maeguana AKAGAMI allocation regression checks against the ASB desktop reference.
