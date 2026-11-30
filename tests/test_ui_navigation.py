@@ -22,3 +22,11 @@ def test_library_has_full_collection_search_and_steam_style_selection():
     assert 'self.db.list(query)' in source
     assert 'self.library_list.currentItemChanged.connect(self.show_library_selection)' in source
     assert 'self.library_open_button.clicked.connect(self.open_library_details)' in source
+
+
+def test_library_displays_stat_points_and_region_color_ids():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.library_points_table = QTableWidget(0, 4)' in source
+    assert 'self.library_colors_table = QTableWidget(6, 2)' in source
+    assert 'self.format_color_summary(colors)' in source
+    assert 'Region {i}\\nID {color_id' in source
