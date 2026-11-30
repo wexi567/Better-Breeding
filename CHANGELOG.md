@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16 - Steam-style creature library
+- Remove the separate Stats and Ancestry tabs; retain statistics in the existing Overview and full export data in Raw export.
+- Rename the creature list to Last 15 Exports and show only the 15 most recently imported exports.
+- Add a separate Library view with a Steam-inspired collection sidebar, creature artwork, selection details and search across the complete local collection.
+- Keep the existing local database and import/export workflows unchanged.
+
 ## 0.1.15 - Recover stats with no ASB candidates
 - Recover a single used stat when ASB cannot produce any wild/domestic allocation candidates, even if its exported stat value is present.
 - Mark the inferred allocation as valid and unique so the Python parser can consume it.
