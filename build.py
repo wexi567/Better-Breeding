@@ -28,7 +28,7 @@ run_pyinstaller(
     "dist/app",
     "build/app",
     "build/specs/app",
-    ("--paths", str(ROOT / "src")),
+    ("--paths", str(ROOT / "src"), "--add-data", f"{ROOT / 'src/better_breeding/species_stats_asa.json'};better_breeding"),
 )
 run_pyinstaller(
     "launcher/launcher.py",
