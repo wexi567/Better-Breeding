@@ -139,6 +139,33 @@ def test_bred_rex_allocation_is_inferred_from_real_export():
 
 
 
+def test_valid_asb_partial_result_is_not_replaced_by_incomplete_local_result(monkeypatch):
+    dino = parse_export(REX_EXPORT, "rex-asb-precedence.ini")
+    dino.stat_points = {}
+    asb_result = {
+        "status": "partial",
+        "wild_points": {"Health": 47, "Oxygen": 0},
+        "domestic_points": {"Health": 43, "Oxygen": 0},
+        "ranges": {"Melee Damage": {"wild": [35, 36], "domestic": [20, 21]}},
+        "pool": 140,
+        "message": "Possible allocations calculated by ARK Smart Breeding.",
+        "engine": "ARK Smart Breeding",
+    }
+    local_result = {
+        "status": "partial",
+        "wild_points": {"Health": 47},
+        "domestic_points": {"Health": 43},
+        "ranges": {},
+        "pool": 140,
+        "message": "Some local formulas could not be matched.",
+    }
+    monkeypatch.setattr(stat_extractor, "_infer_with_asb_bridge", lambda creature: asb_result)
+    monkeypatch.setattr(stat_extractor, "_infer_stat_points_internal", lambda creature: local_result)
+    result = stat_extractor.infer_stat_points(dino)
+    assert result is asb_result
+    assert result["ranges"]["Melee Damage"] == {"wild": [35, 36], "domestic": [20, 21]}
+
+
 def test_non_bred_export_does_not_guess_without_taming_effectiveness():
     raw = REX_EXPORT.replace("ImprinterName=Eric Extintion", "ImprinterName=").replace(
         "DinoImprintingQuality=1", "DinoImprintingQuality=0"
