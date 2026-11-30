@@ -211,6 +211,7 @@ class MainWindow(QMainWindow):
         color_grid.setHorizontalSpacing(8)
         color_grid.setVerticalSpacing(6)
         self.color_labels = []
+        self.color_region_labels = []
         for i in range(6):
             cell = QVBoxLayout()
             swatch = QLabel("—")
@@ -224,6 +225,7 @@ class MainWindow(QMainWindow):
             cell.addWidget(label)
             color_grid.addLayout(cell, i // 3, i % 3)
             self.color_labels.append(swatch)
+            self.color_region_labels.append(label)
         visual_panel.addLayout(color_grid)
         ov.addLayout(visual_panel, 4)
         self.tabs.addTab(self.overview, "Overview")
@@ -417,6 +419,7 @@ class MainWindow(QMainWindow):
             label.setText("—")
             label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
             label.setToolTip(f"Region {index}")
+            self.color_region_labels[index].setText(f"Region {index}")
 
 
     def apply_portrait_result(self, creature_id, image_bytes, message):
@@ -471,10 +474,21 @@ class MainWindow(QMainWindow):
             if color:
                 label.setText(color["hex"])
                 label.setStyleSheet(f'background:{color["hex"]};color:#101318;border:1px solid #657080;border-radius:6px;font-weight:600;')
-                label.setToolTip(f'Region {i} • {color["hex"]} • sRGB: {color["rgba"]} • source linear RGBA: {color.get("linear_rgba", color["rgba"])}')
+                color_id = color.get("ark_color_id")
+                color_name = color.get("ark_color_name")
+                exact = color.get("ark_color_exact", False)
+                if color_id is not None and color_name:
+                    prefix = "" if exact else "≈ "
+                    self.color_region_labels[i].setText(f"Region {i} · {prefix}{color_id} {color_name}")
+                    match_info = "Exact ARK color match" if exact else f"Closest ARK color (approximate, distance {color.get('ark_color_distance', 0):.4f})"
+                else:
+                    self.color_region_labels[i].setText(f"Region {i} · Custom")
+                    match_info = "No ARK color reference available"
+                label.setToolTip(f'Region {i} • {match_info} • {color["hex"]} • sRGB: {color["rgba"]} • source linear RGBA: {color.get("linear_rgba", color["rgba"])}')
             else:
                 label.setText("—")
                 label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
+                self.color_region_labels[i].setText(f"Region {i} · Unset")
         stats = json.loads(data["stats_json"])
         stat_points = payload.get("stat_points", {})
         domestic_points = payload.get("domestic_points", {})
