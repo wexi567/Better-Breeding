@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -80,6 +81,11 @@ copy_result = subprocess.run(
 # Robocopy exit codes 0..7 indicate success.
 if copy_result.returncode > 7:
     raise subprocess.CalledProcessError(copy_result.returncode, copy_result.args)
+
+asb_license = asb_root / "LICENSE"
+if not asb_license.is_file():
+    raise FileNotFoundError("ARK Smart Breeding MIT license file is missing.")
+shutil.copy2(asb_license, engine_output / "ARKStatsExtractor-LICENSE.txt")
 
 # Exercise the real ASB parser + extraction engine against sanitized ASA exports.
 for fixture_name, expected_species in (
