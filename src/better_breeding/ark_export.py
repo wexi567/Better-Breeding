@@ -40,6 +40,49 @@ def _ark_color_definitions():
     return []
 
 
+
+@lru_cache(maxsize=1)
+def _ark_color_region_definitions():
+    """Load species color-region metadata derived from upstream ARK Smart Breeding."""
+    candidates = [Path(__file__).resolve().parent / "color_regions_asa.json"]
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root:
+        candidates.append(Path(bundle_root) / "better_breeding" / "color_regions_asa.json")
+    for path in candidates:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data.get("blueprints"):
+                return data
+        except (OSError, ValueError, TypeError):
+            continue
+    return {}
+
+
+def _normalize_species_path(value: str) -> str:
+    return re.sub(r"_C$", "", (value or "").strip(), flags=re.I).lower()
+
+
+def _normalize_species_name(value: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (value or "").lower())
+
+
+def get_active_color_regions(
+    species_path: str = "", species_tag: str = "", species_name: str = ""
+) -> list[int] | None:
+    """Return known visible color-region indexes; None means species metadata is unknown."""
+    definitions = _ark_color_region_definitions()
+    blueprints = definitions.get("blueprints", {})
+    names = definitions.get("names", {})
+    path_key = _normalize_species_path(species_path)
+    if path_key and path_key in blueprints:
+        return list(blueprints[path_key])
+    for candidate in (species_tag, species_name):
+        name_key = _normalize_species_name(candidate)
+        if name_key and name_key in names:
+            return list(names[name_key])
+    return None
+
+
 def parse_color(value):
     match = COLOR_RE.search(value)
     if not match:
