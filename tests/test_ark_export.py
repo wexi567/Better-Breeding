@@ -488,3 +488,16 @@ def test_asb_single_missing_stat_uses_reported_remaining_pool_allocation(monkeyp
     assert result["wild_points"] == {"Health": 70, "Food": 30}
     assert result["domestic_points"] == {"Health": 3, "Food": 7}
     assert "remaining wild/domestic level pools" in result["message"]
+
+
+def test_color_id_matching_uses_alpha_to_distinguish_duplicate_rgb_ids():
+    from better_breeding.ark_export import parse_color
+    classic = parse_color("(R=1.000000,G=0.000000,B=0.000000,A=0.000000)")
+    dye = parse_color("(R=1.000000,G=0.000000,B=0.000000,A=1.000000)")
+    albino = parse_color("(R=1.750000,G=1.750000,B=1.750000,A=0.000000)")
+    assert classic["ark_color_id"] == 1
+    assert dye["ark_color_id"] == 131
+    assert albino["ark_color_id"] == 36
+    assert classic["ark_color_exact"] is True
+    assert dye["ark_color_exact"] is True
+    assert albino["ark_color_exact"] is True
