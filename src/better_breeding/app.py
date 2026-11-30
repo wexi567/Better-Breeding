@@ -347,8 +347,7 @@ class MainWindow(QMainWindow):
         for index, row in enumerate(rows):
             name = row["name"] or "Unnamed"
             level = row["level"] or "?"
-            item = QListWidgetItem(f"{row['species']}  ·  {name}
-LEVEL {level}  ·  {row['sex']}")
+            item = QListWidgetItem(f"{row['species']}  ·  {name}\nLEVEL {level}  ·  {row['sex']}")
             item.setData(Qt.UserRole, row["id"])
             self.library_list.addItem(item)
             if row["id"] == previous_id:
