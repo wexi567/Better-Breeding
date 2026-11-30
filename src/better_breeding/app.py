@@ -160,17 +160,16 @@ class MainWindow(QMainWindow):
         self.count_label = QLabel("0 creatures")
         self.count_label.setObjectName("Muted")
         lv.addWidget(self.count_label)
-        self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["Species", "Name", "Level", "Sex", "Imprint", "Mutations", "Colors"])
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Species", "Name", "Level", "Sex"])
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setSelectionMode(QTableWidget.SingleSelection)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in range(1, 6):
+        for col in range(1, 4):
             self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.Stretch)
         self.table.itemSelectionChanged.connect(self.show_selected)
         lv.addWidget(self.table, 1)
         right = QFrame()
@@ -337,15 +336,28 @@ class MainWindow(QMainWindow):
         colors_heading = QLabel("COLOR REGIONS")
         colors_heading.setObjectName("Muted")
         hero_layout.addWidget(colors_heading)
-        self.library_colors_table = QTableWidget(6, 2)
-        self.library_colors_table.setHorizontalHeaderLabels(["Region", "ID"])
-        self.library_colors_table.verticalHeader().setVisible(False)
-        self.library_colors_table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.library_colors_table.setSelectionMode(QTableWidget.NoSelection)
-        self.library_colors_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.library_colors_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.library_colors_table.setMaximumHeight(150)
-        hero_layout.addWidget(self.library_colors_table)
+        library_color_grid = QGridLayout()
+        library_color_grid.setContentsMargins(0, 0, 0, 0)
+        library_color_grid.setHorizontalSpacing(8)
+        library_color_grid.setVerticalSpacing(6)
+        self.library_color_labels = []
+        self.library_color_region_labels = []
+        for i in range(6):
+            cell = QVBoxLayout()
+            swatch = QLabel("")
+            swatch.setAlignment(Qt.AlignCenter)
+            swatch.setFixedSize(76, 34)
+            swatch.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;")
+            label = QLabel(f"Region {i}\\nID —")
+            label.setObjectName("Muted")
+            label.setAlignment(Qt.AlignCenter)
+            label.setWordWrap(True)
+            cell.addWidget(swatch, 0, Qt.AlignCenter)
+            cell.addWidget(label)
+            library_color_grid.addLayout(cell, i // 3, i % 3)
+            self.library_color_labels.append(swatch)
+            self.library_color_region_labels.append(label)
+        hero_layout.addLayout(library_color_grid)
         self.library_open_button = QPushButton("VIEW FULL EXPORT")
         self.library_open_button.setObjectName("LibraryAction")
         self.library_open_button.setEnabled(False)
@@ -360,6 +372,37 @@ class MainWindow(QMainWindow):
         self.main_tabs.addTab(page, "Library")
         self._library_selected_id = None
         self._library_portrait_request_id = None
+
+    @staticmethod
+    def display_sex(species, sex):
+        normalized_species = (species or "").replace(" ", "").lower()
+        normalized_sex = (sex or "").strip().lower()
+        if "maelizard" in normalized_species:
+            return "—"
+        if normalized_sex in ("male", "female"):
+            return normalized_sex.title()
+        return "—"
+
+    @staticmethod
+    def set_color_swatches(swatch_labels, region_labels, colors):
+        colors = colors or {}
+        for index, label in enumerate(swatch_labels):
+            color = colors.get(str(index), colors.get(index, {})) or {}
+            color_id = color.get("ark_color_id")
+            region_labels[index].setText(f"Region {index}\\nID {color_id if color_id is not None else '—'}")
+            hex_color = color.get("hex")
+            if hex_color:
+                label.setText("")
+                label.setStyleSheet(
+                    f"background:{hex_color};border:1px solid #657080;border-radius:6px;"
+                )
+                exact = color.get("ark_color_exact", False)
+                match_info = "Exact ARK color ID" if exact else "Closest ARK color ID (approximate)"
+                label.setToolTip(f"Region {index} · ID {color_id if color_id is not None else '—'} · {match_info}")
+            else:
+                label.setText("")
+                label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;")
+                label.setToolTip(f"Region {index} · ID —")
 
     @staticmethod
     def format_color_summary(colors):
@@ -424,9 +467,7 @@ class MainWindow(QMainWindow):
             self.library_subtitle.setText("Use Paste export, Import files or Import folder to add creatures.")
             self.library_meta.setText("")
             self.library_points_table.setRowCount(0)
-            for i in range(6):
-                self.library_colors_table.setItem(i, 0, QTableWidgetItem(f"Region {i}"))
-                self.library_colors_table.setItem(i, 1, QTableWidgetItem("—"))
+            self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, {})
             self.library_open_button.setEnabled(False)
 
     def show_library_selection(self, current, previous=None):
@@ -438,12 +479,8 @@ class MainWindow(QMainWindow):
             return
         self._library_selected_id = creature_id
         self.library_title.setText(f"{data['species']}  ·  {data['name'] or 'Unnamed'}")
-        self.library_subtitle.setText(f"LEVEL {data['level'] or '?'}  ·  {data['sex']}  ·  ID {data['identity']}")
-        self.library_meta.setText(
-            f"Imprint {((data['imprint'] or 0) * 100):.0f}%    ·    "
-            f"Mutations {data['mutations_male'] + data['mutations_female']}    ·    "
-            f"Imported {data['imported_at'][:10]}"
-        )
+        self.library_subtitle.setText(f"LEVEL {data['level'] or '?'}  ·  {self.display_sex(data['species'], data['sex'])}  ·  ID {data['identity']}")
+        self.library_meta.setText(f"Imported {data['imported_at'][:10]}")
         self.library_open_button.setEnabled(True)
         payload = json.loads(data["payload_json"])
         colors = json.loads(data["colors_json"])
@@ -451,11 +488,7 @@ class MainWindow(QMainWindow):
             colors = parse_color_regions(payload["raw_text"])
         stats = json.loads(data["stats_json"])
         self.populate_points_table(self.library_points_table, payload, stats)
-        for i in range(6):
-            color = colors.get(str(i), colors.get(i, {}))
-            color_id = color.get("ark_color_id")
-            self.library_colors_table.setItem(i, 0, QTableWidgetItem(f"Region {i}"))
-            self.library_colors_table.setItem(i, 1, QTableWidgetItem(str(color_id) if color_id is not None else "—"))
+        self.set_color_swatches(self.library_color_labels, self.library_color_region_labels, colors)
         self._library_portrait_request_id = creature_id
         self.library_portrait.setPixmap(QPixmap())
         self.library_portrait.setText("Loading creature artwork…")
@@ -632,7 +665,7 @@ class MainWindow(QMainWindow):
                     colors = parse_color_regions(stored_payload["raw_text"])
             except Exception:
                 pass
-            values = [row["species"], row["name"] or "—", row["level"] or "—", row["sex"], f'{row["imprint"]*100:.0f}%' if row["imprint"] is not None else "—", str(row["mutations_male"] + row["mutations_female"]), self.format_color_summary(colors)]
+            values = [row["species"], row["name"] or "—", row["level"] or "—", self.display_sex(row["species"], row["sex"])]
             for c, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
                 item.setData(Qt.UserRole, row["id"])
@@ -655,11 +688,7 @@ class MainWindow(QMainWindow):
         self.allocation_summary.setText("Stat point allocation will appear here.")
         self.ancestry_text.clear()
         self.raw_text.clear()
-        for index, label in enumerate(self.color_labels):
-            label.setText("—")
-            label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
-            label.setToolTip(f"Region {index}")
-            self.color_region_labels[index].setText(f"Region {index}")
+        self.set_color_swatches(self.color_labels, self.color_region_labels, {})
 
 
     def apply_portrait_result(self, creature_id, image_bytes, message):
@@ -699,7 +728,7 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
         self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
-        self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {data["sex"]}  ·  ID {data["identity"]}')
+        self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {self.display_sex(data["species"], data["sex"])}  ·  ID {data["identity"]}')
         self.creature_meta.setText(f"Imprint: {((data['imprint'] or 0) * 100):.0f}%    •    Mutations: {data['mutations_male'] + data['mutations_female']}")
         colors = payload.get("colors", json.loads(data["colors_json"]))
         stats = payload.get("stats", json.loads(data["stats_json"]))
