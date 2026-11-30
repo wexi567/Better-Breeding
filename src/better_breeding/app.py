@@ -434,7 +434,13 @@ class MainWindow(QMainWindow):
                 label.setText("—")
                 label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
         stats = json.loads(data["stats_json"])
-        self.stats_text.setPlainText("\n".join(f"{key}: {value:g}" for key, value in stats.items()) or "No stat values found in this export.")
+        stat_points = payload.get("stat_points", {})
+        stat_lines = []
+        for key, value in stats.items():
+            points = stat_points.get(key)
+            suffix = f"  ·  {points} points" if points is not None else "  ·  points: not included in export"
+            stat_lines.append(f"{key}: {value:g}{suffix}")
+        self.stats_text.setPlainText("\n".join(stat_lines) or "No stat values found in this export.")
         ancestry = json.loads(data["ancestry_json"])
         self.ancestry_text.setPlainText(json.dumps(ancestry, indent=2, ensure_ascii=False) or "No ancestry values were included in this export.")
         self.raw_text.setPlainText(payload.get("raw_text", "Raw export unavailable."))
