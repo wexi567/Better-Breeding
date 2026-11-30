@@ -24,7 +24,7 @@ IMPRINT_DEFAULT = [0.2, 0.0, 0.2, 0.0, 0.2, 0.2, 0.0, 0.2, 0.2, 0.2, 0.0, 0.0]
 def _species_by_blueprint():
     path = Path(__file__).with_name("species_stats_asa.json")
     data = json.loads(path.read_text(encoding="utf-8"))
-    return {entry["blueprintPath"]: entry for entry in data.get("species", []) if entry.get("blueprintPath")}
+    return {entry["blueprintPath"].casefold(): entry for entry in data.get("species", []) if entry.get("blueprintPath")}
 
 
 def _normal_blueprint(value: str) -> str:
@@ -47,7 +47,7 @@ def _float_tolerance(value: float) -> float:
 
 def _profile(creature):
     blueprint = _normal_blueprint(getattr(creature, "species_path", ""))
-    return _species_by_blueprint().get(blueprint)
+    return _species_by_blueprint().get(blueprint.casefold())
 
 
 def _stat_value(creature, index):
@@ -55,7 +55,8 @@ def _stat_value(creature, index):
     if value is None:
         return None
     # Export files store percentage stats as the bonus (e.g. 4.31 for 431%).
-    return float(value) + (1.0 if index in (8, 9, 11) else 0.0)
+    # Melee and movement are exported as bonuses; crafting skill is not a percentage stat.
+    return float(value) + (1.0 if index in (8, 9) else 0.0)
 
 
 def _multipliers(index, profile=None):
@@ -217,7 +218,7 @@ def infer_stat_points(creature):
     parent_data = (ancestry.get("DinoAncestorsMale", "") or "").strip() not in ("", "0")
     is_bred = bool((getattr(creature, "imprinter", "") or "").strip()
                    or (creature.imprint is not None and creature.imprint > 0)
-                   or (creature.baby_age is not None and creature.baby_age < 1)
+                   or creature.baby_age is not None
                    or has_ancestor_count or parent_data)
     if not is_bred:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
