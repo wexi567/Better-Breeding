@@ -57,6 +57,28 @@ parser_source = parser_source.replace(
     1,
 )
 asb_parser.write_text(parser_source, encoding="utf-8")
+
+# The original WinForms startup loads the mods manifest before Values.LoadValues.
+# Expose those two initialization hooks so the headless bridge can reproduce that
+# startup sequence without launching the ASB window.
+asb_values = asb_root / "ARKBreedingStats" / "values" / "Values.cs"
+values_source = asb_values.read_text(encoding="utf-8-sig")
+values_source = values_source.replace(
+    "        internal void SetModsManifest(ModsManifest mm)",
+    "        public void SetModsManifest(ModsManifest mm)",
+    1,
+)
+asb_values.write_text(values_source, encoding="utf-8")
+
+asb_manifest = asb_root / "ARKBreedingStats" / "mods" / "ModsManifest.cs"
+manifest_source = asb_manifest.read_text(encoding="utf-8-sig")
+manifest_source = manifest_source.replace(
+    "        internal void Initialize()",
+    "        public void Initialize()",
+    1,
+)
+asb_manifest.write_text(manifest_source, encoding="utf-8")
+
 engine_output = ROOT / "dist" / "app" / "engine"
 engine_output.mkdir(parents=True, exist_ok=True)
 subprocess.run(
