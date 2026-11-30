@@ -3,6 +3,7 @@ from __future__ import annotations
 import configparser
 import json
 import re
+import sys
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -22,11 +23,21 @@ def boolean(value):
 
 @lru_cache(maxsize=1)
 def _ark_color_definitions():
-    path = Path(__file__).with_name("ark_colors_asa.json")
-    try:
-        return json.loads(path.read_text(encoding="utf-8")).get("colors", [])
-    except (OSError, ValueError):
-        return []
+    # In a PyInstaller one-file build, data files live under _MEIPASS.
+    # Resolve relative to the package first, then use the explicit bundle path.
+    candidates = [Path(__file__).resolve().parent / "ark_colors_asa.json"]
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root:
+        candidates.append(Path(bundle_root) / "better_breeding" / "ark_colors_asa.json")
+    for path in candidates:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            colors = data.get("colors", [])
+            if colors:
+                return colors
+        except (OSError, ValueError, TypeError):
+            continue
+    return []
 
 
 def parse_color(value):
