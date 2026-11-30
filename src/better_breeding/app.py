@@ -6,7 +6,7 @@ from PySide6.QtGui import QPixmap
 from io import BytesIO
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem)
 from better_breeding import __version__
-from better_breeding.ark_export import parse_export
+from better_breeding.ark_export import parse_export, parse_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
 from better_breeding.watcher import ExportWatcher
 from better_breeding.species_images import ensure_species_images
@@ -448,12 +448,8 @@ class MainWindow(QMainWindow):
         payload = json.loads(data["payload_json"])
         colors = json.loads(data["colors_json"])
         if payload.get("raw_text"):
-            try:
-                payload = parse_export(payload["raw_text"], data.get("source_file") or "").to_dict()
-                colors = payload.get("colors", colors)
-            except Exception:
-                pass
-        stats = payload.get("stats", json.loads(data["stats_json"]))
+            colors = parse_color_regions(payload["raw_text"])
+        stats = json.loads(data["stats_json"])
         self.populate_points_table(self.library_points_table, payload, stats)
         for i in range(6):
             color = colors.get(str(i), colors.get(i, {}))
@@ -633,7 +629,7 @@ class MainWindow(QMainWindow):
             try:
                 stored_payload = json.loads(row["payload_json"])
                 if stored_payload.get("raw_text"):
-                    colors = parse_export(stored_payload["raw_text"], row.get("source_file") or "").colors
+                    colors = parse_color_regions(stored_payload["raw_text"])
             except Exception:
                 pass
             values = [row["species"], row["name"] or "—", row["level"] or "—", row["sex"], f'{row["imprint"]*100:.0f}%' if row["imprint"] is not None else "—", str(row["mutations_male"] + row["mutations_female"]), self.format_color_summary(colors)]
