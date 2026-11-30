@@ -412,6 +412,14 @@ class MainWindow(QMainWindow):
         if not data:
             return
         payload = json.loads(data["payload_json"])
+        # Upgrade already-imported library entries in memory: older releases
+        # stored the raw export but did not calculate stat allocations.
+        if "stat_point_status" not in payload and payload.get("raw_text"):
+            try:
+                upgraded = parse_export(payload["raw_text"], data.get("source_file") or "")
+                payload = upgraded.to_dict()
+            except Exception:
+                pass
         self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
         self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {data["sex"]}  ·  ID {data["identity"]}')
         colors = json.loads(data["colors_json"])
