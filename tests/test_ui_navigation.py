@@ -1,0 +1,24 @@
+from pathlib import Path
+
+
+APP = Path(__file__).resolve().parents[1] / "src" / "better_breeding" / "app.py"
+
+
+def test_recent_exports_are_limited_to_fifteen():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.db.list(self.search.text() if hasattr(self, "search") else "")[:15]' in source
+    assert 'lv.addWidget(QLabel("LAST 15 EXPORTS"))' in source
+
+
+def test_stats_and_ancestry_are_not_separate_tabs():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.tabs.addTab(self.stats_text, "Stats")' not in source
+    assert 'self.tabs.addTab(self.ancestry_text, "Ancestry")' not in source
+
+
+def test_library_has_full_collection_search_and_steam_style_selection():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.main_tabs.addTab(page, "Library")' in source
+    assert 'self.db.list(query)' in source
+    assert 'self.library_list.currentItemChanged.connect(self.show_library_selection)' in source
+    assert 'self.library_open_button.clicked.connect(self.open_library_details)' in source
