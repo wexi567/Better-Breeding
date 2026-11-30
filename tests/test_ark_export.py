@@ -107,6 +107,9 @@ def test_parse_export():
     assert dino.stat_points["Melee Damage"] == 34
     assert dino.colors[1]["hex"] == "#FFB795"
     assert dino.colors[1]["linear_rgba"][:3] == [1.0, 0.475, 0.3]
+    assert dino.colors[1]["ark_color_id"] == 21
+    assert dino.colors[1]["ark_color_name"] == "Dino Light Orange"
+    assert dino.colors[1]["ark_color_exact"] is True
     assert dino.mutations_male == 1
     assert dino.ancestry["DinoAncestorsCount"] == "2"
 
