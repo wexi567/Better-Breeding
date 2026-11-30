@@ -443,3 +443,48 @@ def test_species_image_lookup_falls_back_to_exact_plain_pair():
     assert choose_image_name(names, "Direwolf", "Direwolf", "/Game/Dinos/Direwolf_Character_BP.Direwolf_Character_BP_C") == "Direwolf_ASA.png"
     names = ["Direwolf.png", "Direwolf_m.png"]
     assert choose_image_name(names, "Direwolf", "Direwolf", "/Game/Dinos/Direwolf_Character_BP.Direwolf_Character_BP_C") == "Direwolf.png"
+
+
+
+def test_asb_single_missing_stat_uses_reported_remaining_pool_allocation(monkeypatch, tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    bridge = tmp_path / "AsbBridge.exe"
+    bridge.write_bytes(b"test")
+    payload = {
+        "ok": True,
+        "validResults": True,
+        "uniqueResults": True,
+        "inferredRemainder": True,
+        "wildLevelSum": 100,
+        "stats": [
+            {
+                "name": "Health",
+                "value": 1000,
+                "selected": {"wild": 70, "mutation": 0, "domestic": 10},
+                "candidates": [{"wild": 70, "mutation": 0, "domestic": 10}],
+            },
+            {
+                "name": "Food",
+                "value": 0,
+                "selected": {"wild": 30, "mutation": 0, "domestic": 0},
+                "candidates": [{"wild": -1, "mutation": 0, "domestic": 0}],
+            },
+        ],
+    }
+    monkeypatch.setattr(stat_extractor, "_asb_bridge_path", lambda: bridge)
+    monkeypatch.setattr(
+        stat_extractor.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            stdout=json.dumps(payload), returncode=0
+        ),
+    )
+    result = stat_extractor._infer_with_asb_bridge(
+        SimpleNamespace(raw_text="[Dino Data]\\nCharacterLevel=101")
+    )
+    assert result["status"] == "exact"
+    assert result["wild_points"] == {"Health": 70, "Food": 30}
+    assert result["domestic_points"] == {"Health": 10, "Food": 0}
+    assert "remaining wild/domestic level pools" in result["message"]
