@@ -88,8 +88,7 @@ def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
     assert 'get_active_color_regions(' in source
     assert 'grid.addWidget(tile, index // 5, index % 5)' in source
     assert 'rank_breeding_pairs(creatures, targets, 12)' in source
-    assert 'Creatures with unknown sex are not treated as breeding partners.' in source
-    assert 'mutations or other modifiers are included' in source
+    assert 'if not males or not females:' in source
     assert 'self.main_tabs.addTab(page, "Library")' in source
     assert 'points_heading = QLabel' not in source
 
@@ -111,3 +110,34 @@ def test_breeding_planner_is_visual_and_selectable():
     assert 'self.breeding_plan_scene.selectionChanged.connect(self.show_breeding_plan_step)' in source
     assert 'plan_color_breeding(creatures, targets, max_generations=4)' in source
     assert 'rect.setFlag(QGraphicsRectItem.ItemIsSelectable, True)' in source
+
+
+def test_color_breeding_planner_supports_drag_zoom_and_pedigree_arrows():
+    source = APP.read_text(encoding="utf-8")
+    assert 'class PedigreeGraphicsView(QGraphicsView)' in source
+    assert 'QGraphicsView.ScrollHandDrag' in source
+    assert 'def wheelEvent(self, event):' in source
+    assert 'QGraphicsLineItem' in source
+    assert 'QGraphicsPolygonItem' in source
+    assert 'parent["node_id"]' in source
+    assert 'child_x, child_y' in source
+
+
+def test_color_breeding_stat_preview_contains_only_integer_points():
+    source = APP.read_text(encoding="utf-8")
+    assert 'QTableWidget(0, 3)' in source
+    assert '["Stat", "Male points", "Female points"]' in source
+    assert 'float(male_value).is_integer()' in source
+    assert 'Higher value' not in source
+    assert 'ASA WILD STAT INHERITANCE' not in source
+
+
+def test_export_filenames_get_persistent_display_names():
+    source = APP.read_text(encoding="utf-8")
+    assert 'def display_creature_name(self, row):' in source
+    assert 'self.db._is_export_filename(original)' in source
+    database = (APP.parents[0] / "database.py").read_text(encoding="utf-8")
+    assert 'ALTER TABLE creatures ADD COLUMN display_name TEXT' in database
+    assert 'self._backfill_display_names(con)' in database
+    assert '_EXPORT_NAME_RE' in database
+    assert 'display_name=COALESCE(creatures.display_name,excluded.display_name)' in database

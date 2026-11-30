@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.24 - Library aliases and pedigree planner
+- Added persistent, unique two-part display names for DinoExport filename placeholders in the local creature database; existing tamed names and raw export data remain unchanged.
+- Reworked Color Breeding into a cleaner layout with target color regions directly below the portrait.
+- Replaced the route cards with a larger pedigree graph whose arrows connect each male and female parent to their simulated offspring.
+- Added mouse dragging and scroll-wheel zoom to the breeding graph.
+- Reduced the stat preview to integer wild-point values for the two parents.
+
 ## 0.1.23 - Color picker and breeding route planner
 - Replaced the text list color selector with a compact five-column swatch grid; each tile displays its ARK color ID over the actual color.
 - Added an interactive multi-generation breeding route planner that can combine library creatures with simulated offspring from earlier steps.

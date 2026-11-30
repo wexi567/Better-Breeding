@@ -1,10 +1,10 @@
 from __future__ import annotations
-import csv, json, sys
+import csv, json, sys, math
 from pathlib import Path
-from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve
-from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush
+from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve, QPointF
+from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush, QPolygonF, QPainter
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
@@ -101,6 +101,32 @@ class ResponsiveBody(QWidget):
             self._stacked = stacked
             self.box_layout.setDirection(QBoxLayout.TopToBottom if stacked else QBoxLayout.LeftToRight)
         super().resizeEvent(event)
+
+
+class PedigreeGraphicsView(QGraphicsView):
+    """Pannable pedigree canvas with pointer-centred wheel zoom."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._zoom = 1.0
+        self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setResizeAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setViewportUpdateMode(QGraphicsView.BoundingRectViewportUpdate)
+        self.setRenderHint(QPainter.Antialiasing, True)
+
+    def wheelEvent(self, event):
+        factor = 1.15 if event.angleDelta().y() > 0 else (1.0 / 1.15)
+        next_zoom = self._zoom * factor
+        if 0.25 <= next_zoom <= 3.5:
+            self.scale(factor, factor)
+            self._zoom = next_zoom
+        event.accept()
+
+    def fit_scene(self):
+        if self.scene() and not self.scene().sceneRect().isEmpty():
+            self.resetTransform()
+            self.fitInView(self.scene().sceneRect(), Qt.KeepAspectRatio)
+            self._zoom = 1.0
 
 
 class ImportDialog(QDialog):
@@ -478,16 +504,12 @@ class MainWindow(QMainWindow):
         title.setObjectName("Heading")
         header.addWidget(title)
         header.addStretch()
-        self.breeding_count = QLabel("0 species")
-        self.breeding_count.setObjectName("Muted")
-        header.addWidget(self.breeding_count)
         layout.addLayout(header)
 
         split = QSplitter(Qt.Horizontal)
         sidebar = QFrame()
         sidebar.setObjectName("Panel")
         side = QVBoxLayout(sidebar)
-        side.addWidget(QLabel("SPECIES FOLDERS"))
         self.breeding_search = QLineEdit()
         self.breeding_search.setPlaceholderText("Search species…")
         self.breeding_search.textChanged.connect(self.refresh_color_breeding)
@@ -506,49 +528,41 @@ class MainWindow(QMainWindow):
         self.breeding_species_title.setObjectName("LibraryCreatureTitle")
         species_header.addWidget(self.breeding_species_title)
         species_header.addStretch()
-        self.breeding_available = QLabel("Choose a species to begin")
-        self.breeding_available.setObjectName("Muted")
-        species_header.addWidget(self.breeding_available)
         right.addLayout(species_header)
 
         body = QHBoxLayout()
+        body.setSpacing(14)
         left_visual = QVBoxLayout()
+        left_visual.setSpacing(8)
         self.breeding_portrait = FitPixmapLabel("Species artwork will appear here")
         self.breeding_portrait.setAlignment(Qt.AlignCenter)
         self.breeding_portrait.setMinimumSize(250, 210)
-        self.breeding_portrait.setMaximumHeight(300)
+        self.breeding_portrait.setMaximumHeight(285)
         self.breeding_portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:8px;color:#8995A6;")
         left_visual.addWidget(self.breeding_portrait, 1)
-        left_visual.addWidget(QLabel("TARGET COLOR REGIONS  ·  CLICK A REGION TO SELECT ITS COLOR"))
         self.breeding_region_grid = QGridLayout()
-        self.breeding_region_grid.setSpacing(7)
+        self.breeding_region_grid.setContentsMargins(0, 0, 0, 0)
+        self.breeding_region_grid.setSpacing(6)
         self.breeding_region_buttons = {}
         for region in range(6):
-            button = QPushButton(f"Region {region}\nAny color")
-            button.setMinimumHeight(54)
+            button = QPushButton(f"R{region} · Any")
+            button.setMinimumHeight(40)
             button.clicked.connect(lambda checked=False, r=region: self.choose_breeding_color(r))
             self.breeding_region_grid.addWidget(button, region // 3, region % 3)
             self.breeding_region_buttons[region] = button
         left_visual.addLayout(self.breeding_region_grid)
         controls = QHBoxLayout()
+        controls.addStretch()
         reset = QPushButton("Clear targets")
         reset.clicked.connect(self.clear_breeding_targets)
         controls.addWidget(reset)
-        controls.addStretch()
-        self.breeding_target_summary = QLabel("No target colors selected")
-        self.breeding_target_summary.setObjectName("Muted")
-        controls.addWidget(self.breeding_target_summary)
         left_visual.addLayout(controls)
-        body.addLayout(left_visual, 5)
+        body.addLayout(left_visual, 4)
 
         right_results = QVBoxLayout()
-        right_results.addWidget(QLabel("BEST PARENT PAIRS"))
-        self.breeding_result_label = QLabel("Choose at least one target region to calculate inheritance odds.")
-        self.breeding_result_label.setObjectName("Muted")
-        self.breeding_result_label.setWordWrap(True)
-        right_results.addWidget(self.breeding_result_label)
+        right_results.setSpacing(7)
         self.breeding_pairs_table = QTableWidget(0, 4)
-        self.breeding_pairs_table.setHorizontalHeaderLabels(["Male", "Female", "Target match", "Overall chance"])
+        self.breeding_pairs_table.setHorizontalHeaderLabels(["Male", "Female", "Target match", "Chance"])
         self.breeding_pairs_table.verticalHeader().setVisible(False)
         self.breeding_pairs_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.breeding_pairs_table.setSelectionBehavior(QTableWidget.SelectRows)
@@ -558,29 +572,34 @@ class MainWindow(QMainWindow):
         self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
         self.breeding_pairs_table.itemSelectionChanged.connect(self.show_breeding_pair_stats)
-        right_results.addWidget(self.breeding_pairs_table, 2)
-        right_results.addWidget(QLabel("BREEDING ROUTE PLANNER  ·  SELECT A STEP"))
-        self.breeding_plan_view = QGraphicsView()
+        self.breeding_pairs_table.setMinimumHeight(105)
+        self.breeding_pairs_table.setMaximumHeight(150)
+        right_results.addWidget(self.breeding_pairs_table, 0)
+        self.breeding_plan_view = PedigreeGraphicsView()
         self.breeding_plan_scene = QGraphicsScene(self)
         self.breeding_plan_view.setScene(self.breeding_plan_scene)
-        self.breeding_plan_view.setMinimumHeight(190)
-        self.breeding_plan_view.setMaximumHeight(270)
+        self.breeding_plan_view.setMinimumHeight(370)
+        self.breeding_plan_view.setMinimumWidth(420)
+        self.breeding_plan_view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.breeding_plan_view.setStyleSheet("background:#10151D;border:1px solid #293544;border-radius:7px;")
         self.breeding_plan_scene.selectionChanged.connect(self.show_breeding_plan_step)
-        right_results.addWidget(self.breeding_plan_view, 2)
-        self.breeding_plan_detail = QLabel("Choose target colors to generate a breeding route.")
+        right_results.addWidget(self.breeding_plan_view, 1)
+        self.breeding_plan_detail = QLabel("Choose target colors to generate a breeding tree.")
         self.breeding_plan_detail.setObjectName("Muted")
-        self.breeding_plan_detail.setWordWrap(True)
-        right_results.addWidget(self.breeding_plan_detail)
-        right_results.addWidget(QLabel("ADDITIONAL STAT PREVIEW  ·  ASA WILD STAT INHERITANCE"))
-        self.breeding_stats_table = QTableWidget(0, 5)
-        self.breeding_stats_table.setHorizontalHeaderLabels(["Stat", "Male", "Female", "Higher value", "Chance"])
+        self.breeding_plan_detail.setMaximumHeight(24)
+        self.breeding_plan_detail.setWordWrap(False)
+        right_results.addWidget(self.breeding_plan_detail, 0)
+        self.breeding_stats_table = QTableWidget(0, 3)
+        self.breeding_stats_table.setHorizontalHeaderLabels(["Stat", "Male points", "Female points"])
         self.breeding_stats_table.verticalHeader().setVisible(False)
         self.breeding_stats_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.breeding_stats_table.setSelectionMode(QTableWidget.NoSelection)
         self.breeding_stats_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in range(1, 5):
+        for col in (1, 2):
             self.breeding_stats_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
-        right_results.addWidget(self.breeding_stats_table, 2)
+        self.breeding_stats_table.setMinimumHeight(112)
+        self.breeding_stats_table.setMaximumHeight(145)
+        right_results.addWidget(self.breeding_stats_table, 0)
         body.addLayout(right_results, 6)
         right.addLayout(body, 1)
         split.addWidget(content)
@@ -595,6 +614,12 @@ class MainWindow(QMainWindow):
         self._breeding_workers = []
         self.main_tabs.addTab(page, "Color Breeding")
         self.refresh_color_breeding()
+
+    def display_creature_name(self, row):
+        original = row.get("name")
+        if self.db._is_export_filename(original):
+            return row.get("display_name") or original
+        return original or row.get("display_name") or "Unnamed"
 
     def _breeding_payload(self, row):
         try:
@@ -617,7 +642,7 @@ class MainWindow(QMainWindow):
         elif payload.get("stat_point_ranges"):
             stats = {key: (value.get("wild") or [0])[0] for key, value in payload["stat_point_ranges"].items()}
         return {
-            "id": row["id"], "name": row.get("name") or "Unnamed", "species": row.get("species") or "Unknown species",
+            "id": row["id"], "name": self.display_creature_name(row), "species": row.get("species") or "Unknown species",
             "sex": row.get("sex") or "Unknown", "level": row.get("level"), "colors": colors,
             "stat_points": stats, "stats": payload.get("stats") or {},
             "species_path": payload.get("species_path", ""), "species_tag": payload.get("species_tag", ""),
@@ -641,7 +666,6 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(f"{species}\n{len(creatures)} creatures")
             item.setData(Qt.UserRole, species)
             self.breeding_species_list.addItem(item)
-        self.breeding_count.setText(f"{len(groups)} species")
         selected = next((i for i in range(self.breeding_species_list.count())
                          if self.breeding_species_list.item(i).data(Qt.UserRole) == previous), 0)
         if self.breeding_species_list.count():
@@ -651,7 +675,6 @@ class MainWindow(QMainWindow):
             self.show_color_breeding_species(self.breeding_species_list.currentItem(), None)
         else:
             self.breeding_species_title.setText("No species in your library")
-            self.breeding_available.setText("Import creatures to start color breeding")
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self.breeding_portrait.clear()
@@ -665,10 +688,6 @@ class MainWindow(QMainWindow):
         self._breeding_current_species = species
         self._breeding_targets = {}
         self.breeding_species_title.setText(species)
-        males = sum(c["sex"].lower() == "male" for c in creatures)
-        females = sum(c["sex"].lower() == "female" for c in creatures)
-        unknown = len(creatures) - males - females
-        self.breeding_available.setText(f"{males} males  ·  {females} females  ·  {unknown} unclassified")
         first = creatures[0]
         active = get_active_color_regions(first.get("species_path", ""), first.get("species_tag", ""), species)
         self._breeding_active_regions = list(range(6)) if active is None else list(active)
@@ -698,12 +717,11 @@ class MainWindow(QMainWindow):
         button = self.breeding_region_buttons[region]
         target = self._breeding_targets.get(region)
         if target is None:
-            button.setText(f"Region {region}\nAny color")
+            button.setText(f"R{region} · Any")
             button.setStyleSheet("")
             return
         color = self._breeding_color_options.get(region, {}).get(target, {})
-        name = color.get("ark_color_name") or f"Color {target}"
-        button.setText(f"Region {region}\nID {target} · {name}")
+        button.setText(f"R{region} · ID {target}")
         hex_color = color.get("hex")
         if hex_color:
             button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:#111318; border:2px solid #398DE5; font-weight:600; }}")
@@ -814,37 +832,29 @@ class MainWindow(QMainWindow):
         species = getattr(self, "_breeding_current_species", None)
         creatures = self._breeding_species.get(species, []) if species else []
         if not self._breeding_targets:
-            self.breeding_result_label.setText("Choose at least one target region to calculate the exact inheritance chance. No mutations or other modifiers are included.")
-            self.breeding_target_summary.setText("No target colors selected")
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
             self.breeding_plan_scene.clear()
-            self.breeding_plan_detail.setText("Choose target colors to generate a breeding route.")
+            self.breeding_plan_detail.setText("Choose target colors to generate a breeding tree.")
             return
         targets = {region: color_id for region, color_id in self._breeding_targets.items()}
-        summary = "  ·  ".join(f"R{region}: ID {color_id}" for region, color_id in sorted(targets.items()))
-        self.breeding_target_summary.setText(summary)
         males = [c for c in creatures if c["sex"].lower() == "male"]
         females = [c for c in creatures if c["sex"].lower() == "female"]
         if not males or not females:
-            missing = "male" if not males else "female"
-            self.breeding_result_label.setText(f"A compatible {missing} is required. Creatures with unknown sex are not treated as breeding partners.")
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
             self.breeding_plan_scene.clear()
-            self.breeding_plan_detail.setText("A male and a female are both required. Unknown-sex creatures cannot be used as parents.")
+            self.breeding_plan_detail.setText("Both sexes are required.")
             return
         self._breeding_pairs = rank_breeding_pairs(creatures, targets, 12)
         self.breeding_pairs_table.setRowCount(len(self._breeding_pairs))
         for row_index, pair in enumerate(self._breeding_pairs):
             region_text = " · ".join(f"R{region}: {chance:.0%}" for region, chance in sorted(pair["regions"].items()))
-            values = [pair["male"]["name"], pair["female"]["name"], region_text or "—", f"{pair['probability'] * 100:.4f}".rstrip("0").rstrip(".") + "%"]
+            values = [pair["male"]["name"], pair["female"]["name"], region_text or "—", f"{pair['probability']:.1%}"]
             for col, value in enumerate(values):
                 self.breeding_pairs_table.setItem(row_index, col, QTableWidgetItem(value))
-        best = self._breeding_pairs[0]
-        self.breeding_result_label.setText(f"Best pair: {best['male']['name']} × {best['female']['name']}  ·  {best['probability']:.4%} overall chance. Per-region odds are shown in the table.")
         self.breeding_pairs_table.selectRow(0)
         self.show_breeding_pair_stats()
         self._breeding_plan = plan_color_breeding(creatures, targets, max_generations=4)
@@ -855,45 +865,92 @@ class MainWindow(QMainWindow):
         scene.clear()
         plan = getattr(self, "_breeding_plan", None)
         if not plan:
-            scene.addText("No valid route found within 4 generations using only creatures in this species Library. Try different target colors or import more candidates.")
-            self.breeding_plan_detail.setText("The planner only uses colors already present in the library. Mutations are excluded.")
+            scene.addText("No route found")
+            self.breeding_plan_detail.setText("No route in this Library.")
             return
-        self.breeding_plan_detail.setText(
-            f"Best route: {plan['generations']} generation(s) · {plan['probability']:.4%} overall color probability. "
-            "Only creatures from this species in your Library are used as original parents. X1/X2 nodes are simulated offspring from the displayed matings, never extra source creatures. Click any card to inspect a step. Sex odds are not included."
-        )
+
         steps = plan["steps"]
-        card_width, card_height, gap = 330, 86, 14
-        for index, step in enumerate(steps):
-            y = index * (card_height + gap)
-            male, female, child = step["male"], step["female"], step["offspring"]
-            rect = QGraphicsRectItem(0, y, card_width, card_height)
-            rect.setBrush(QBrush(QColor("#1D2937")))
-            rect.setPen(QPen(QColor("#398DE5"), 2))
+        nodes = {}
+        node_steps = {}
+        for step in steps:
+            for parent in (step["male"], step["female"]):
+                nodes[parent["node_id"]] = parent
+                node_steps.setdefault(parent["node_id"], step)
+            child = step["offspring"]
+            nodes[child["node_id"]] = child
+            node_steps[child["node_id"]] = step
+
+        generations = {}
+        for node in nodes.values():
+            generations.setdefault(node["generation"], []).append(node)
+        positions = {}
+        card_width, card_height, column_gap, row_gap = 208, 66, 112, 34
+        for generation, group in generations.items():
+            group.sort(key=lambda node: node["node_id"])
+            for index, node in enumerate(group):
+                positions[node["node_id"]] = (generation * (card_width + column_gap), index * (card_height + row_gap))
+
+        # Draw two incoming arrows for every offspring: one from each actual parent.
+        for step in steps:
+            child_x, child_y = positions[step["offspring"]["node_id"]]
+            for parent in (step["male"], step["female"]):
+                parent_x, parent_y = positions[parent["node_id"]]
+                start = QPointF(parent_x + card_width, parent_y + card_height / 2)
+                end = QPointF(child_x, child_y + card_height / 2)
+                line = QGraphicsLineItem(start.x(), start.y(), end.x(), end.y())
+                line.setPen(QPen(QColor("#52677F"), 2))
+                line.setZValue(-2)
+                scene.addItem(line)
+                angle = math.atan2(end.y() - start.y(), end.x() - start.x())
+                size = 10
+                left = QPointF(end.x() - size * math.cos(angle - 0.48),
+                               end.y() - size * math.sin(angle - 0.48))
+                right_point = QPointF(end.x() - size * math.cos(angle + 0.48),
+                                      end.y() - size * math.sin(angle + 0.48))
+                arrow = QGraphicsPolygonItem(QPolygonF([end, left, right_point]))
+                arrow.setBrush(QBrush(QColor("#70A9E8")))
+                arrow.setPen(QPen(QColor("#70A9E8"), 1))
+                arrow.setZValue(-1)
+                scene.addItem(arrow)
+
+        first_item = None
+        for node_id, node in nodes.items():
+            x, y = positions[node_id]
+            generated = node["generation"] > 0
+            rect = QGraphicsRectItem(x, y, card_width, card_height)
+            rect.setBrush(QBrush(QColor("#1C2938" if generated else "#19212B")))
+            rect.setPen(QPen(QColor("#398DE5" if generated else "#465363"), 2 if generated else 1))
             rect.setFlag(QGraphicsRectItem.ItemIsSelectable, True)
-            rect.setData(0, step)
+            rect.setData(0, node_steps.get(node_id))
+            rect.setZValue(1)
             scene.addItem(rect)
-            title = QGraphicsTextItem(f"GEN {step['generation']}  ·  {male['name']} ♂  ×  {female['name']} ♀")
+
+            title = QGraphicsTextItem(node["name"])
             title.setDefaultTextColor(QColor("#F3F5F8"))
-            title.setPos(12, y + 7)
+            title.setFont(QFont("Segoe UI", 10, QFont.DemiBold))
+            title.setPos(x + 10, y + 8)
             title.setAcceptedMouseButtons(Qt.NoButton)
+            title.setZValue(2)
             scene.addItem(title)
-            details = QGraphicsTextItem(
-                f"→ {child['name']} ({child['sex'].title()})  ·  {step['conditional_probability']:.2%} this hatch  ·  {child['probability']:.4%} cumulative"
-            )
-            details.setDefaultTextColor(QColor("#AFC1D6"))
-            details.setPos(12, y + 42)
-            details.setAcceptedMouseButtons(Qt.NoButton)
-            scene.addItem(details)
-            if index < len(steps) - 1:
-                connector = scene.addText("↓")
-                connector.setDefaultTextColor(QColor("#398DE5"))
-                connector.setPos(card_width / 2 - 5, y + card_height - 1)
-        scene.setSceneRect(0, 0, card_width + 12, max(120, len(steps) * (card_height + gap)))
-        if steps:
-            first = next((item for item in scene.items() if isinstance(item, QGraphicsRectItem)), None)
-            if first:
-                first.setSelected(True)
+            sex_label = "MALE" if node["sex"] == "male" else "FEMALE"
+            origin_label = f"GEN {node['generation']} · {sex_label}" if generated else f"LIBRARY · {sex_label}"
+            subtitle = QGraphicsTextItem(origin_label)
+            subtitle.setDefaultTextColor(QColor("#91A1B5"))
+            subtitle.setFont(QFont("Segoe UI", 8))
+            subtitle.setPos(x + 10, y + 38)
+            subtitle.setAcceptedMouseButtons(Qt.NoButton)
+            subtitle.setZValue(2)
+            scene.addItem(subtitle)
+            if generated and first_item is None:
+                first_item = rect
+
+        scene.setSceneRect(scene.itemsBoundingRect().adjusted(-24, -24, 24, 24))
+        self.breeding_plan_view.fit_scene()
+        if first_item is not None:
+            first_item.setSelected(True)
+        self.breeding_plan_detail.setText(
+            f"{plan['generations']} generation(s) · {plan['probability']:.1%} chance of the target colors"
+        )
 
     def show_breeding_plan_step(self):
         selected = self.breeding_plan_scene.selectedItems()
@@ -903,15 +960,20 @@ class MainWindow(QMainWindow):
         if not step:
             return
         male, female, child = step["male"], step["female"], step["offspring"]
-        regions = self._breeding_plan["target_regions"]
-        inherited = [str(self._breeding_targets[r]) for i, r in enumerate(regions) if child["mask"] & (1 << i)]
-        missing = [str(self._breeding_targets[r]) for i, r in enumerate(regions) if not child["mask"] & (1 << i)]
         self.breeding_plan_detail.setText(
-            f"Generation {step['generation']}: {male['name']} ({male['sex']}) × {female['name']} ({female['sex']}) → "
-            f"{child['name']} ({child['sex']}). This offspring has {step['conditional_probability']:.2%} chance to inherit its displayed target-color combination; "
-            f"cumulative route chance: {step['cumulative_probability']:.4%}. Target IDs inherited: {', '.join(inherited) or 'none'}; "
-            f"not inherited in this branch: {', '.join(missing) or 'none'}."
+            f"{male['name']} ♂ + {female['name']} ♀ → {child['name']} · {step['conditional_probability']:.0%} hatch chance"
         )
+        self._populate_breeding_stats(male, female)
+
+    def _populate_breeding_stats(self, male, female):
+        preview = stat_inheritance_preview(male, female)
+        self.breeding_stats_table.setRowCount(len(preview))
+        for row_index, (name, male_value, female_value, _higher, _chance) in enumerate(preview):
+            male_points = str(int(male_value)) if float(male_value).is_integer() else str(round(float(male_value)))
+            female_points = str(int(female_value)) if float(female_value).is_integer() else str(round(float(female_value)))
+            for col, value in enumerate((name, male_points, female_points)):
+                self.breeding_stats_table.setItem(row_index, col, QTableWidgetItem(value))
+            self.breeding_stats_table.setRowHeight(row_index, 20)
 
     def show_breeding_pair_stats(self):
         row = self.breeding_pairs_table.currentRow()
@@ -919,12 +981,7 @@ class MainWindow(QMainWindow):
             self.breeding_stats_table.setRowCount(0)
             return
         pair = self._breeding_pairs[row]
-        preview = stat_inheritance_preview(pair["male"], pair["female"])
-        self.breeding_stats_table.setRowCount(len(preview))
-        for row_index, (name, male_value, female_value, higher, chance) in enumerate(preview):
-            values = [name, str(male_value), str(female_value), str(higher), chance]
-            for col, value in enumerate(values):
-                self.breeding_stats_table.setItem(row_index, col, QTableWidgetItem(value))
+        self._populate_breeding_stats(pair["male"], pair["female"])
 
     @staticmethod
     def display_sex(species, sex):
@@ -1110,7 +1167,7 @@ class MainWindow(QMainWindow):
         self.library_list.clear()
         selected_row = -1
         for index, row in enumerate(rows):
-            name = row["name"] or "Unnamed"
+            name = self.display_creature_name(row)
             level = row["level"] or "?"
             item = QListWidgetItem(f"{row['species']}  ·  {name}\nLEVEL {level}  ·  {row['sex']}")
             item.setData(Qt.UserRole, row["id"])
@@ -1144,7 +1201,7 @@ class MainWindow(QMainWindow):
         if not data:
             return
         self._library_selected_id = creature_id
-        self.library_title.setText(f"{data['species']}  ·  {data['name'] or 'Unnamed'}")
+        self.library_title.setText(f"{data['species']}  ·  {self.display_creature_name(data)}")
         self.library_title.setToolTip(self.library_title.text())
         self.library_subtitle.setText(f"Lv {data['level'] or '?'}  ·  {self.display_sex(data['species'], data['sex'])}")
         self.library_identity_chip.setText(f"ID {data['identity']}")
@@ -1299,7 +1356,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export creature library", "BetterBreeding-library.csv", "CSV files (*.csv)")
         if not path:
             return
-        fields = ["species", "name", "level", "sex", "imprint", "mutations_male", "mutations_female", "identity", "stats_json", "colors_json", "ancestry_json", "source_file", "imported_at"]
+        fields = ["species", "name", "display_name", "level", "sex", "imprint", "mutations_male", "mutations_female", "identity", "stats_json", "colors_json", "ancestry_json", "source_file", "imported_at"]
         try:
             with open(path, "w", newline="", encoding="utf-8-sig") as handle:
                 writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
@@ -1351,7 +1408,7 @@ class MainWindow(QMainWindow):
                     colors = parse_color_regions(stored_payload["raw_text"])
             except Exception:
                 pass
-            values = [row["species"], row["name"] or "—", row["level"] or "—", self.display_sex(row["species"], row["sex"])]
+            values = [row["species"], self.display_creature_name(row), row["level"] or "—", self.display_sex(row["species"], row["sex"])]
             for c, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
                 item.setData(Qt.UserRole, row["id"])
@@ -1413,7 +1470,7 @@ class MainWindow(QMainWindow):
                 payload = upgraded.to_dict()
             except Exception:
                 pass
-        self.detail_title.setText(f'{data["species"]}  ·  {data["name"] or "Unnamed"}')
+        self.detail_title.setText(f'{data["species"]}  ·  {self.display_creature_name(data)}')
         self.detail_sub.setText(f'Level {data["level"] or "?"}  ·  {self.display_sex(data["species"], data["sex"])}  ·  ID {data["identity"]}')
         self.creature_meta.setText(f"Imprint: {((data['imprint'] or 0) * 100):.0f}%    •    Mutations: {data['mutations_male'] + data['mutations_female']}")
         colors = payload.get("colors", json.loads(data["colors_json"]))
