@@ -276,7 +276,7 @@ def _infer_with_asb_bridge(creature):
         else:
             message = "ARK Smart Breeding found no fully valid allocation."
         return {
-            "status": "exact" if payload.get("uniqueResults") else "partial" if payload.get("validResults") else "unavailable",
+            "status": "exact" if payload.get("uniqueResults") else "ambiguous" if payload.get("validResults") else "unavailable",
             "wild_points": wild_points, "domestic_points": domestic_points,
             "ranges": ranges, "pool": payload.get("wildLevelSum"),
             "message": message,
