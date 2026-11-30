@@ -262,7 +262,8 @@ def infer_stat_points(creature):
 
         raw = list(raw) + [0.0] * 5
         inc_wild, inc_dom = float(raw[1]), float(raw[2])
-        can_wild = bool(skip_wild & (1 << index)) or inc_wild > 0
+        # skipWildLevelStats is a bitmask of stats that cannot receive wild levels.
+        can_wild = not bool(skip_wild & (1 << index)) and inc_wild > 0
         idm, _, _ = _multipliers(index)
         can_dom = inc_dom > 0
         wild_options = range(wild_pool + 1) if can_wild else (0,)
