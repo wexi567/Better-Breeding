@@ -52,3 +52,36 @@ def test_stat_preview_uses_higher_stat_55_percent_and_equal_100_percent():
     female = creature("Female", "F", {}, {"Health": 30, "Stamina": 20})
     preview = stat_inheritance_preview(male, female)
     assert preview == [("Health", 40, 30, 40, "55%"), ("Stamina", 20, 20, 20, "100% (equal)")]
+
+
+def test_multi_generation_route_uses_opposite_sex_intermediate():
+    from better_breeding.breeding import plan_color_breeding
+    # M1 and F2 are both male, so they cannot mate. M1 x F1 creates a
+    # guaranteed region-0 carrier; a female X1 can then mate with male F2.
+    m1 = creature("Male", "M1", {"0": {"ark_color_id": 79}, "1": {"ark_color_id": 1}})
+    f1 = creature("Female", "F1", {"0": {"ark_color_id": 1}, "1": {"ark_color_id": 1}})
+    f2 = creature("Male", "F2", {"0": {"ark_color_id": 1}, "1": {"ark_color_id": 79}})
+    for index, item in enumerate((m1, f1, f2), 1):
+        item["id"] = index
+    plan = plan_color_breeding([m1, f1, f2], {0: 79, 1: 79}, max_generations=3)
+    assert plan is not None
+    assert plan["generations"] == 2
+    assert len(plan["steps"]) == 2
+    first, second = plan["steps"]
+    first_library_parents = {first["male"]["name"], first["female"]["name"]}
+    assert first_library_parents in ({"M1", "F1"}, {"F1", "F2"})
+    second_library_parent = second["male"] if second["male"]["generation"] == 0 else second["female"]
+    second_intermediate_parent = second["female"] if second["female"]["generation"] > 0 else second["male"]
+    assert second_library_parent["name"] in {"M1", "F2"}
+    assert second_intermediate_parent["generation"] == 1
+    assert second["offspring"]["mask"] == 3
+    assert abs(plan["probability"] - 0.125) < 1e-9
+
+
+def test_planner_does_not_use_same_sex_parents():
+    from better_breeding.breeding import plan_color_breeding
+    creatures = [
+        creature("Male", "M1", {0: {"ark_color_id": 79}}),
+        creature("Male", "M2", {0: {"ark_color_id": 79}}),
+    ]
+    assert plan_color_breeding(creatures, {0: 79}) is None

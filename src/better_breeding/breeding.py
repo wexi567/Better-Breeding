@@ -62,3 +62,150 @@ def stat_inheritance_preview(male, female):
         else:
             result.append((key, m, f, f, "55%"))
     return result
+
+
+def _target_mask(creature, regions, target_ids):
+    mask = 0
+    for index, region in enumerate(regions):
+        color_id = _region_color(creature, region).get("ark_color_id")
+        if color_id is not None and int(color_id) == int(target_ids[region]):
+            mask |= 1 << index
+    return mask
+
+
+def _possible_offspring_masks(male, female, regions, target_ids):
+    """Yield (target-region bitmask, conditional probability) for one mating."""
+    probabilities = [color_inheritance_probability(male, female, region, target_ids[region])
+                     for region in regions]
+    fixed_mask = 0
+    uncertain = []
+    for index, chance in enumerate(probabilities):
+        if chance >= 1.0:
+            fixed_mask |= 1 << index
+        elif 0.0 < chance < 1.0:
+            uncertain.append((index, chance))
+    outcomes = [(fixed_mask, 1.0)]
+    for index, chance in uncertain:
+        expanded = []
+        for mask, probability in outcomes:
+            expanded.append((mask, probability * (1.0 - chance)))
+            expanded.append((mask | (1 << index), probability * chance))
+        outcomes = expanded
+    return [(mask, probability) for mask, probability in outcomes if probability > 0.0]
+
+
+def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2):
+    """Find the strongest feasible breeding route to all requested region colors.
+
+    Sex of offspring is selectable as a planning requirement; sex odds are not
+    multiplied into color odds. Mutations and all non-inheritance modifiers are
+    excluded. Each generated offspring's exact target-region subset is modeled.
+    """
+    if not targets:
+        return None
+    regions = sorted(int(region) for region in targets)
+    target_ids = {int(region): int(targets[region] if region in targets else targets[str(region)])
+                  for region in regions}
+    full_mask = (1 << len(regions)) - 1
+    base = []
+    for index, creature in enumerate(creatures):
+        sex = str(creature.get("sex", "")).strip().lower()
+        if sex not in ("male", "female"):
+            continue
+        base.append({"node_id": f"base:{creature.get('id', index)}", "name": creature.get("name") or "Unnamed",
+                     "sex": sex, "generation": 0, "mask": _target_mask(creature, regions, target_ids),
+                     "probability": 1.0, "creature": creature, "parents": None, "conditional": 1.0})
+    if not any(node["sex"] == "male" for node in base) or not any(node["sex"] == "female" for node in base):
+        return None
+    best_by_state = {}
+    complete = []
+    generated_by_id = {node["node_id"]: node for node in base}
+    next_id = 0
+    def lineage_probability(*parents_and_child):
+        visited = set()
+        probability = 1.0
+        def visit(node):
+            nonlocal probability
+            if node["generation"] == 0 or node["node_id"] in visited:
+                return
+            visited.add(node["node_id"])
+            if node.get("parents"):
+                visit(node["parents"][0])
+                visit(node["parents"][1])
+            probability *= node.get("conditional", 1.0)
+        for item in parents_and_child:
+            visit(item)
+        return probability
+    for generation in range(1, max(1, int(max_generations)) + 1):
+        pool = list(generated_by_id.values())
+        males = [node for node in pool if node["sex"] == "male"]
+        females = [node for node in pool if node["sex"] == "female"]
+        new_nodes = []
+        for male in males:
+            for female in females:
+                if max(male["generation"], female["generation"]) != generation - 1:
+                    continue
+                if male["node_id"] == female["node_id"]:
+                    continue
+                # Avoid re-breeding the exact same pair when it cannot advance the search.
+                for mask, conditional in _possible_offspring_masks(male["creature"] if male["generation"] == 0 else {
+                        "colors": {str(r): {"ark_color_id": target_ids[r]} for i, r in enumerate(regions) if male["mask"] & (1 << i)}
+                    }, female["creature"] if female["generation"] == 0 else {
+                        "colors": {str(r): {"ark_color_id": target_ids[r]} for i, r in enumerate(regions) if female["mask"] & (1 << i)}
+                    }, regions, target_ids):
+                    if conditional <= 0.0:
+                        continue
+                    for offspring_sex in ("male", "female"):
+                        next_id += 1
+                        child = {"node_id": f"g{generation}:{next_id}", "name": f"X{generation}-{next_id}",
+                                 "sex": offspring_sex, "generation": generation, "mask": mask,
+                                 "probability": 0.0, "creature": {
+                                     "colors": {str(region): {"ark_color_id": target_ids[region]}
+                                                for i, region in enumerate(regions) if mask & (1 << i)},
+                                     "stat_points": {}},
+                                 "parents": (male, female), "conditional": conditional}
+                        child["probability"] = lineage_probability(child)
+                        if child["probability"] <= 0.0:
+                            continue
+                        new_nodes.append(child)
+                        if mask == full_mask:
+                            complete.append(child)
+        if not new_nodes:
+            break
+        # Keep the strongest few routes for each exact color subset and offspring sex.
+        grouped = {}
+        for node in new_nodes:
+            key = (node["mask"], node["sex"])
+            grouped.setdefault(key, []).append(node)
+        kept = []
+        for nodes in grouped.values():
+            nodes.sort(key=lambda item: (-item["probability"], item["generation"], item["node_id"]))
+            kept.extend(nodes[:max(1, int(states_per_mask))])
+        for node in kept:
+            generated_by_id[node["node_id"]] = node
+        # Bound the search pool while retaining the best routes for every mask/sex.
+        virtual = [node for node in generated_by_id.values() if node["generation"] > 0]
+        if len(virtual) > 2 * (1 << len(regions)) * max(1, int(states_per_mask)):
+            virtual.sort(key=lambda item: (-item["probability"], item["generation"]))
+            keep_ids = {node["node_id"] for node in virtual[:2 * (1 << len(regions)) * max(1, int(states_per_mask))]}
+            generated_by_id = {node["node_id"]: node for node in base}
+            generated_by_id.update({node["node_id"]: node for node in virtual if node["node_id"] in keep_ids})
+    if not complete:
+        return None
+    complete.sort(key=lambda item: (-item["probability"], item["generation"], item["node_id"]))
+    best = complete[0]
+    ordered_steps = []
+    seen = set()
+    def collect(node):
+        if node["generation"] == 0 or node["node_id"] in seen:
+            return
+        male, female = node["parents"]
+        collect(male)
+        collect(female)
+        seen.add(node["node_id"])
+        ordered_steps.append({"generation": node["generation"], "male": male, "female": female,
+                              "offspring": node, "conditional_probability": node["conditional"],
+                              "cumulative_probability": node["probability"]})
+    collect(best)
+    return {"probability": best["probability"], "generations": best["generation"],
+            "target_regions": regions, "steps": ordered_steps, "offspring": best}

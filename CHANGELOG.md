@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.23 - Color picker and breeding route planner
+- Replaced the text list color selector with a compact five-column swatch grid; each tile displays its ARK color ID over the actual color.
+- Added an interactive multi-generation breeding route planner that can combine library creatures with simulated offspring from earlier steps.
+- Restrict original breeding candidates to creatures in the selected species Library; no external or invented source creatures are introduced.
+- Enforce male/female pairings at every step and rank feasible routes by overall color-combination probability, then fewer generations.
+- Keep the planner focused on natural color inheritance only; mutations and other modifiers remain excluded.
+
 ## 0.1.22 - Color Breeding
 - Added a species-folder Color Breeding workspace based on creatures already stored in the local library.
 - Select target colors independently for each active species region; available choices come only from colors found in that species library.

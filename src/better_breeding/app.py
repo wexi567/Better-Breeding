@@ -2,16 +2,16 @@ from __future__ import annotations
 import csv, json, sys
 from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve
-from PySide6.QtGui import QPixmap, QFont
+from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QInputDialog)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
 from better_breeding.watcher import ExportWatcher
 from better_breeding.species_images import ensure_species_images
 from better_breeding.portraits import render_portrait
-from better_breeding.breeding import rank_breeding_pairs, stat_inheritance_preview
+from better_breeding.breeding import rank_breeding_pairs, stat_inheritance_preview, plan_color_breeding
 
 DARK = """
 QWidget { background:#111318; color:#E7EAF0; font-family:'Segoe UI'; font-size:10pt; }
@@ -558,7 +558,20 @@ class MainWindow(QMainWindow):
         self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
         self.breeding_pairs_table.itemSelectionChanged.connect(self.show_breeding_pair_stats)
-        right_results.addWidget(self.breeding_pairs_table, 3)
+        right_results.addWidget(self.breeding_pairs_table, 2)
+        right_results.addWidget(QLabel("BREEDING ROUTE PLANNER  ·  SELECT A STEP"))
+        self.breeding_plan_view = QGraphicsView()
+        self.breeding_plan_scene = QGraphicsScene(self)
+        self.breeding_plan_view.setScene(self.breeding_plan_scene)
+        self.breeding_plan_view.setMinimumHeight(190)
+        self.breeding_plan_view.setMaximumHeight(270)
+        self.breeding_plan_view.setStyleSheet("background:#10151D;border:1px solid #293544;border-radius:7px;")
+        self.breeding_plan_scene.selectionChanged.connect(self.show_breeding_plan_step)
+        right_results.addWidget(self.breeding_plan_view, 2)
+        self.breeding_plan_detail = QLabel("Choose target colors to generate a breeding route.")
+        self.breeding_plan_detail.setObjectName("Muted")
+        self.breeding_plan_detail.setWordWrap(True)
+        right_results.addWidget(self.breeding_plan_detail)
         right_results.addWidget(QLabel("ADDITIONAL STAT PREVIEW  ·  ASA WILD STAT INHERITANCE"))
         self.breeding_stats_table = QTableWidget(0, 5)
         self.breeding_stats_table.setHorizontalHeaderLabels(["Stat", "Male", "Female", "Higher value", "Chance"])
@@ -702,20 +715,58 @@ class MainWindow(QMainWindow):
         if not options:
             QMessageBox.information(self, "No library colors", f"No known colors are stored for Region {region} of this species.")
             return
-        choices = ["Any color"] + [f"ID {color_id} · {data.get('ark_color_name') or 'Unknown'}" for color_id, data in sorted(options.items())]
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Region {region} · Choose target color")
+        dialog.setMinimumWidth(470)
+        dialog.resize(500, 390)
+        outer = QVBoxLayout(dialog)
+        outer.setContentsMargins(12, 12, 12, 12)
+        clear = QPushButton("Any color  ·  Clear selection")
+        clear.setMinimumHeight(34)
+        outer.addWidget(clear)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        grid_host = QWidget()
+        grid = QGridLayout(grid_host)
+        grid.setContentsMargins(2, 2, 2, 2)
+        grid.setSpacing(7)
         selected = self._breeding_targets.get(region)
-        current = 0 if selected is None else next((i for i, value in enumerate(sorted(options)) if value == selected), 0) + 1
-        value, ok = QInputDialog.getItem(self, f"Target · Region {region}", "Choose a color available in your library:", choices, current, False)
-        if not ok:
-            return
-        if value == "Any color":
-            self._breeding_targets.pop(region, None)
-        else:
-            index = choices.index(value) - 1
-            self._breeding_targets[region] = sorted(options)[index]
-        self._update_breeding_region_button(region)
-        self._request_breeding_portrait()
-        self.calculate_color_breeding()
+        chosen = {"id": None, "accepted": False}
+        def pick(color_id):
+            chosen["id"] = color_id
+            chosen["accepted"] = True
+            dialog.accept()
+        clear.clicked.connect(lambda: pick(None))
+        for index, (color_id, data) in enumerate(sorted(options.items())):
+            hex_color = data.get("hex") or "#343B46"
+            qcolor = QColor(hex_color)
+            if not qcolor.isValid():
+                qcolor = QColor("#343B46")
+            luminance = (0.299 * qcolor.red() + 0.587 * qcolor.green() + 0.114 * qcolor.blue()) / 255
+            foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
+            tile = QPushButton(f"ID {color_id}")
+            tile.setMinimumSize(84, 58)
+            tile.setMaximumHeight(68)
+            border = "#55A7FF" if color_id == selected else "#657080"
+            thickness = 3 if color_id == selected else 1
+            tile.setStyleSheet(f"QPushButton {{ background:{qcolor.name()}; color:{foreground}; border:{thickness}px solid {border}; border-radius:6px; font-weight:700; }} QPushButton:hover {{ border:3px solid #80C0FF; }}")
+            tile.setToolTip(data.get("ark_color_name") or f"ARK Color ID {color_id}")
+            tile.clicked.connect(lambda checked=False, value=color_id: pick(value))
+            grid.addWidget(tile, index // 5, index % 5)
+        scroll.setWidget(grid_host)
+        outer.addWidget(scroll, 1)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(dialog.reject)
+        outer.addWidget(cancel)
+        if dialog.exec() and chosen["accepted"]:
+            if chosen["id"] is None:
+                self._breeding_targets.pop(region, None)
+            else:
+                self._breeding_targets[region] = int(chosen["id"])
+            self._update_breeding_region_button(region)
+            self._request_breeding_portrait()
+            self.calculate_color_breeding()
 
     def clear_breeding_targets(self):
         self._breeding_targets = {}
@@ -768,6 +819,8 @@ class MainWindow(QMainWindow):
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
+            self.breeding_plan_scene.clear()
+            self.breeding_plan_detail.setText("Choose target colors to generate a breeding route.")
             return
         targets = {region: color_id for region, color_id in self._breeding_targets.items()}
         summary = "  ·  ".join(f"R{region}: ID {color_id}" for region, color_id in sorted(targets.items()))
@@ -780,6 +833,8 @@ class MainWindow(QMainWindow):
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
+            self.breeding_plan_scene.clear()
+            self.breeding_plan_detail.setText("A male and a female are both required. Unknown-sex creatures cannot be used as parents.")
             return
         self._breeding_pairs = rank_breeding_pairs(creatures, targets, 12)
         self.breeding_pairs_table.setRowCount(len(self._breeding_pairs))
@@ -792,6 +847,71 @@ class MainWindow(QMainWindow):
         self.breeding_result_label.setText(f"Best pair: {best['male']['name']} × {best['female']['name']}  ·  {best['probability']:.4%} overall chance. Per-region odds are shown in the table.")
         self.breeding_pairs_table.selectRow(0)
         self.show_breeding_pair_stats()
+        self._breeding_plan = plan_color_breeding(creatures, targets, max_generations=4)
+        self.render_breeding_plan()
+
+    def render_breeding_plan(self):
+        scene = self.breeding_plan_scene
+        scene.clear()
+        plan = getattr(self, "_breeding_plan", None)
+        if not plan:
+            scene.addText("No valid route found within 4 generations using only creatures in this species Library. Try different target colors or import more candidates.")
+            self.breeding_plan_detail.setText("The planner only uses colors already present in the library. Mutations are excluded.")
+            return
+        self.breeding_plan_detail.setText(
+            f"Best route: {plan['generations']} generation(s) · {plan['probability']:.4%} overall color probability. "
+            "Only creatures from this species in your Library are used as original parents. X1/X2 nodes are simulated offspring from the displayed matings, never extra source creatures. Click any card to inspect a step. Sex odds are not included."
+        )
+        steps = plan["steps"]
+        card_width, card_height, gap = 330, 86, 14
+        for index, step in enumerate(steps):
+            y = index * (card_height + gap)
+            male, female, child = step["male"], step["female"], step["offspring"]
+            rect = QGraphicsRectItem(0, y, card_width, card_height)
+            rect.setBrush(QBrush(QColor("#1D2937")))
+            rect.setPen(QPen(QColor("#398DE5"), 2))
+            rect.setFlag(QGraphicsRectItem.ItemIsSelectable, True)
+            rect.setData(0, step)
+            scene.addItem(rect)
+            title = QGraphicsTextItem(f"GEN {step['generation']}  ·  {male['name']} ♂  ×  {female['name']} ♀")
+            title.setDefaultTextColor(QColor("#F3F5F8"))
+            title.setPos(12, y + 7)
+            title.setAcceptedMouseButtons(Qt.NoButton)
+            scene.addItem(title)
+            details = QGraphicsTextItem(
+                f"→ {child['name']} ({child['sex'].title()})  ·  {step['conditional_probability']:.2%} this hatch  ·  {child['probability']:.4%} cumulative"
+            )
+            details.setDefaultTextColor(QColor("#AFC1D6"))
+            details.setPos(12, y + 42)
+            details.setAcceptedMouseButtons(Qt.NoButton)
+            scene.addItem(details)
+            if index < len(steps) - 1:
+                connector = scene.addText("↓")
+                connector.setDefaultTextColor(QColor("#398DE5"))
+                connector.setPos(card_width / 2 - 5, y + card_height - 1)
+        scene.setSceneRect(0, 0, card_width + 12, max(120, len(steps) * (card_height + gap)))
+        if steps:
+            first = next((item for item in scene.items() if isinstance(item, QGraphicsRectItem)), None)
+            if first:
+                first.setSelected(True)
+
+    def show_breeding_plan_step(self):
+        selected = self.breeding_plan_scene.selectedItems()
+        if not selected:
+            return
+        step = selected[0].data(0)
+        if not step:
+            return
+        male, female, child = step["male"], step["female"], step["offspring"]
+        regions = self._breeding_plan["target_regions"]
+        inherited = [str(self._breeding_targets[r]) for i, r in enumerate(regions) if child["mask"] & (1 << i)]
+        missing = [str(self._breeding_targets[r]) for i, r in enumerate(regions) if not child["mask"] & (1 << i)]
+        self.breeding_plan_detail.setText(
+            f"Generation {step['generation']}: {male['name']} ({male['sex']}) × {female['name']} ({female['sex']}) → "
+            f"{child['name']} ({child['sex']}). This offspring has {step['conditional_probability']:.2%} chance to inherit its displayed target-color combination; "
+            f"cumulative route chance: {step['cumulative_probability']:.4%}. Target IDs inherited: {', '.join(inherited) or 'none'}; "
+            f"not inherited in this branch: {', '.join(missing) or 'none'}."
+        )
 
     def show_breeding_pair_stats(self):
         row = self.breeding_pairs_table.currentRow()
