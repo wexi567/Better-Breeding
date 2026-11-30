@@ -471,24 +471,28 @@ def _infer_stat_points_internal(creature):
 
 
 def infer_stat_points(creature):
-    """Prefer a unique local ASA solution; use ASB when the local formulas cannot solve it.
+    """Use ARK Smart Breeding as the canonical inverse solver when it has a valid result.
 
-    ASB can legitimately return many possible combinations for rounded exports, and
-    older bundled ASB species tables may not yet include newer ASA creatures. A
-    unique solution from the current ASA profile must not be discarded merely
-    because the older bridge returns broad ranges or cannot identify the species.
+    The local ASA solver is a fallback for species the bundled ASB data cannot
+    identify. It must not replace ASB's broader candidate set with a narrower but
+    incomplete result: unresolved local formulas can otherwise hide valid ASB
+    candidates (notably Health and Melee on Fire Wyverns).
     """
-    internal = _infer_stat_points_internal(creature)
-    if internal.get("status") in ("direct", "exact"):
-        return internal
+    if creature.stat_points:
+        return {
+            "status": "direct", "wild_points": dict(creature.stat_points),
+            "domestic_points": {}, "ranges": {}, "pool": None,
+            "message": "Read directly from export.",
+        }
 
     asb_result = _infer_with_asb_bridge(creature)
     if asb_result is not None:
-        if asb_result.get("status") == "exact":
+        # A valid upstream result, including a non-unique one, is authoritative.
+        if asb_result.get("status") in ("exact", "partial", "ambiguous"):
             return asb_result
-        if internal.get("status") in ("partial", "ambiguous"):
-            return internal
-        if asb_result.get("status") not in ("unavailable", None):
+        # If ASB recognized the species but rejected every allocation, do not
+        # silently contradict it with the secondary solver.
+        if asb_result.get("engine") == "ARK Smart Breeding":
             return asb_result
 
-    return internal
+    return _infer_stat_points_internal(creature)
