@@ -389,7 +389,7 @@ class MainWindow(QMainWindow):
         for index, label in enumerate(swatch_labels):
             color = colors.get(str(index), colors.get(index, {})) or {}
             color_id = color.get("ark_color_id")
-            region_labels[index].setText(f"Region {index}\\nID {color_id if color_id is not None else '—'}")
+            region_labels[index].setText(f"Region {index}\nID {color_id if color_id is not None else '—'}")
             hex_color = color.get("hex")
             if hex_color:
                 label.setText("")
