@@ -741,20 +741,7 @@ class MainWindow(QMainWindow):
         worker.completed.connect(self.apply_portrait_result)
         worker.finished.connect(lambda w=worker: self._cleanup_portrait_worker(w))
         worker.start()
-        for i, label in enumerate(self.color_labels):
-            color = colors.get(str(i))
-            if color:
-                label.setText("")
-                label.setStyleSheet(f'background:{color["hex"]};color:#101318;border:1px solid #657080;border-radius:6px;')
-                color_id = color.get("ark_color_id")
-                self.color_region_labels[i].setText(f"Region {i}\nID {color_id if color_id is not None else '—'}")
-                exact = color.get("ark_color_exact", False)
-                match_info = "Exact ARK color ID" if exact else "Closest ARK color ID (approximate)"
-                label.setToolTip(f"Region {i} · ID {color_id if color_id is not None else '—'} · {match_info}")
-            else:
-                label.setText("")
-                label.setStyleSheet("background:#252B35;border:1px solid #465061;border-radius:6px;color:#7E899A;")
-                self.color_region_labels[i].setText(f"Region {i}\nID —")
+        self.set_color_swatches(self.color_labels, self.color_region_labels, colors)
         stat_points = payload.get("stat_points", {})
         domestic_points = payload.get("domestic_points", {})
         point_ranges = payload.get("stat_point_ranges", {})
