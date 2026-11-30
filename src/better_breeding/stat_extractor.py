@@ -296,16 +296,13 @@ def _infer_with_asb_bridge(creature):
                 pass
 
 
-def infer_stat_points(creature):
-    """Return wild/domestic allocations or a precise reason why they cannot be inferred."""
+def _infer_stat_points_internal(creature):
+    """Infer allocations from the bundled ASA species formulas."""
     if creature.stat_points:
         return {
             "status": "direct", "wild_points": dict(creature.stat_points),
             "domestic_points": {}, "ranges": {}, "pool": None, "message": "Read directly from export.",
         }
-    asb_result = _infer_with_asb_bridge(creature)
-    if asb_result is not None:
-        return asb_result
     profile = _profile(creature)
     if not profile:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
@@ -470,3 +467,28 @@ def infer_stat_points(creature):
         "ranges": ranges, "pool": wild_pool, "unallocated_points": unallocated,
         "message": message,
     }
+
+
+
+def infer_stat_points(creature):
+    """Prefer a unique local ASA solution; use ASB when the local formulas cannot solve it.
+
+    ASB can legitimately return many possible combinations for rounded exports, and
+    older bundled ASB species tables may not yet include newer ASA creatures. A
+    unique solution from the current ASA profile must not be discarded merely
+    because the older bridge returns broad ranges or cannot identify the species.
+    """
+    internal = _infer_stat_points_internal(creature)
+    if internal.get("status") in ("direct", "exact"):
+        return internal
+
+    asb_result = _infer_with_asb_bridge(creature)
+    if asb_result is not None:
+        if asb_result.get("status") == "exact":
+            return asb_result
+        if internal.get("status") in ("partial", "ambiguous"):
+            return internal
+        if asb_result.get("status") not in ("unavailable", None):
+            return asb_result
+
+    return internal
