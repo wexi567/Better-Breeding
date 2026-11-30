@@ -48,6 +48,11 @@ class CreatureExport:
     mutations_female: int = 0
     stats: dict[str, float] = field(default_factory=dict)
     stat_points: dict[str, int] = field(default_factory=dict)
+    domestic_points: dict[str, int] = field(default_factory=dict)
+    stat_point_ranges: dict[str, dict[str, list[int]]] = field(default_factory=dict)
+    stat_point_status: str = "unavailable"
+    stat_point_message: str = ""
+    stat_point_pool: int | None = None
     colors: dict[int, dict[str, Any]] = field(default_factory=dict)
     ancestry: dict[str, Any] = field(default_factory=dict)
     extra: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -136,4 +141,12 @@ def parse_export(text: str, source_name: str = "") -> CreatureExport:
                 result.colors[int(match.group(1))] = color
     result.ancestry = sections.get("dino ancestry", {})
     result.extra = sections
+    from better_breeding.stat_extractor import infer_stat_points
+    allocation = infer_stat_points(result)
+    result.stat_points = allocation["wild_points"]
+    result.domestic_points = allocation["domestic_points"]
+    result.stat_point_ranges = allocation["ranges"]
+    result.stat_point_status = allocation["status"]
+    result.stat_point_message = allocation["message"]
+    result.stat_point_pool = allocation["pool"]
     return result
