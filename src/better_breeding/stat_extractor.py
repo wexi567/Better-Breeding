@@ -218,7 +218,7 @@ def infer_stat_points(creature):
     parent_data = (ancestry.get("DinoAncestorsMale", "") or "").strip() not in ("", "0")
     is_bred = bool((getattr(creature, "imprinter", "") or "").strip()
                    or (creature.imprint is not None and creature.imprint > 0)
-                   or creature.baby_age is not None
+                   or (creature.baby_age is not None and float(creature.baby_age) > 0)
                    or has_ancestor_count or parent_data)
     if not is_bred:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
