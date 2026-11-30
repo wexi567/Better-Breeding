@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14 - Recover missing wild and domestic stat allocations
+- Detect a genuinely missing stat from its unavailable exported value, rather than treating every ASB -1 wild-level marker as missing data.
+- Allow a non-levelable stat with an ASB -1 marker to remain a known zero contribution to the wild-level pool.
+- Require all other stats' wild, mutation and domestic allocations to be unambiguous before recovering both remaining pools.
+- Keep the result unresolved if either remaining pool is negative or another allocation is uncertain.
+
 ## 0.1.13 - Recover one unresolved stat from level pools
 - When exactly one stat value is unavailable and every other stat has a unique allocation, infer the missing stat's wild and domestic points from the remaining level pools.
 - Keep the allocation unresolved if more than one stat is unknown, another stat is ambiguous, or either remainder would be negative.
