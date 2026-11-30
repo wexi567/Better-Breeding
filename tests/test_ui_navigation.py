@@ -24,21 +24,25 @@ def test_library_has_full_collection_search_and_steam_style_selection():
     assert 'self.library_open_button.clicked.connect(self.open_library_details)' in source
 
 
-def test_library_detail_card_uses_compact_stats_and_color_groups():
+def test_library_detail_card_uses_center_preview_and_overview_style_swatches():
     source = APP.read_text(encoding="utf-8")
     assert 'self.library_points_table = QTableWidget(0, 4)' in source
-    assert '["Statystyka", "Dzikie", "Mutacje", "Wartość"]' in source
+    assert '["Stat", "Wild", "Mutations", "Value"]' in source
     assert 'def populate_library_stats(self, payload, stats):' in source
     assert 'QProgressBar()' in source
     assert 'QFont("Consolas", 9)' in source
     assert 'QPropertyAnimation(bar, b"value", bar)' in source
     assert 'mutation_points = payload.get("stat_mutations", {}) or {}' in source
     assert 'float(value) - mutation' in source
-    assert 'def populate_library_color_groups(self, colors, active_regions=None):' in source
-    assert 'grouped[key]["regions"].append(index)' in source
-    assert 'self.populate_library_color_groups(colors, active_regions)' in source
-    assert "self.library_meta.setText" in source and "imported_at" in source and "Import:" in source
-    assert 'QPushButton("Pełny eksport")' in source
+    assert 'self.library_color_layout = QHBoxLayout()' in source
+    assert 'self.library_color_labels.append(swatch)' in source
+    assert 'self.library_color_region_labels.append(region_label)' in source
+    assert 'def populate_library_color_swatches(self, colors, active_regions=None):' in source
+    assert 'self.set_color_swatches(' in source
+    assert 'self.populate_library_color_swatches(colors, active_regions)' in source
+    assert source.index('body_layout.addWidget(visual_panel, 4)') < source.index('body_layout.addWidget(stats_panel, 7)')
+    assert 'self.library_meta.setText' in source and 'Imported:' in source and 'imported_at' in source
+    assert 'QPushButton("Full export")' in source
 
 
 def test_library_detail_card_is_responsive_and_keeps_dark_theme():
@@ -55,7 +59,7 @@ def test_recent_exports_hide_imprint_mutations_and_colors_columns():
     source = APP.read_text(encoding="utf-8")
     assert 'self.table = QTableWidget(0, 4)' in source
     assert '["Species", "Name", "Level", "Sex"]' in source
-    assert 'f\'Imprint\'' not in source
+    assert "f'Imprint'" not in source
 
 
 def test_overview_keeps_species_aware_color_swatches_and_consistent_sex_display():
@@ -68,3 +72,9 @@ def test_overview_keeps_species_aware_color_swatches_and_consistent_sex_display(
     assert 'return "—"' in source
     assert 'self.display_sex(row["species"], row["sex"])' in source
     assert 'self.display_sex(data["species"], data["sex"])' in source
+
+
+def test_application_library_ui_is_english_only():
+    source = APP.read_text(encoding="utf-8")
+    for polish in ("Wybierz dinozaura", "Pełny eksport", "Statystyka", "Dzikie", "Mutacje", "Życie", "Energia", "Tlen", "Jedzenie", "Waga", "Obrażenia", "Szybkość", "PODGLĄD", "KOLORY REGIONÓW", "Twoja biblioteka jest pusta", "Nie zaimportowano dinozaurów"):
+        assert polish not in source

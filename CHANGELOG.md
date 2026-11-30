@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.21 - Centered Library preview and English UI
+- Moved the creature preview into the center column between the collection list and the stat table.
+- Replaced grouped color dots with six individual horizontal region swatches rendered by the same helper and styling as Overview.
+- Translated all remaining Polish Library labels, stat names, tooltips, and empty states into English.
+
 ## 0.1.20 - Compact Library creature details
 - Reworked the Library detail card into a single-line identity header, compact seven-stat table, smaller creature preview, and grouped color-region rows.
 - Added proportional animated green bars based on base wild points, separate per-stat mutation counts, and localized numeric formatting.
