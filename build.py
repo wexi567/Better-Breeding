@@ -183,6 +183,28 @@ for fixture_name, expected_species in (
         }
         for stat in resolved_stats
     }
+
+    if fixture_name == "asb_wyvern_cosek.ini":
+        wyvern_expected = {
+            "Health": (2, 3),
+            "Stamina": (40, 4),
+            "Weight": (20, 1),
+            "Melee Damage": (256, 50),
+        }
+        actual_selected = {
+            stat["name"]: (
+                int(stat["selected"]["wild"]) + int(stat["selected"].get("mutation", 0)),
+                int(stat["selected"]["domestic"]),
+            )
+            for stat in payload.get("stats", [])
+            if stat.get("selected") is not None
+        }
+        for stat_name, expected_pair in wyvern_expected.items():
+            if actual_selected.get(stat_name) != expected_pair:
+                raise RuntimeError(
+                    f"ASB desktop-selection regression for Wyvern {stat_name}: "
+                    f"expected {expected_pair}, got {actual_selected.get(stat_name)}"
+                )
     # Verify the application's production inference path uses the same
     # upstream candidate set, not the secondary local approximation.
     source_path = str(ROOT / "src")
@@ -215,7 +237,20 @@ for fixture_name, expected_species in (
             (int(item["wild"]), int(item["domestic"]))
             for item in stat.get("candidates", [])
         }
-        if len(pairs) == 1:
+        selected = stat.get("selected")
+        if selected is not None:
+            expected_pair = (
+                int(selected["wild"]) + int(selected.get("mutation", 0)),
+                int(selected["domestic"]),
+            )
+            if (creature.stat_points.get(name) != expected_pair[0]
+                    or creature.domestic_points.get(name) != expected_pair[1]):
+                raise RuntimeError(
+                    f"Application selected level differs from desktop ASB for "
+                    f"{fixture_name}: {name} expected {expected_pair}, got "
+                    f"{(creature.stat_points.get(name), creature.domestic_points.get(name))}"
+                )
+        elif len(pairs) == 1:
             wild, domestic = next(iter(pairs))
             if (creature.stat_points.get(name) != wild
                     or creature.domestic_points.get(name) != domestic):
