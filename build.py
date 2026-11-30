@@ -104,6 +104,8 @@ shutil.copy2(asb_license, engine_output / "ARKStatsExtractor-LICENSE.txt")
 # Exercise the real ASB parser + extraction engine against sanitized ASA exports.
 for fixture_name, expected_species in (
     ("asb_wyvern_cosek.ini", "Wyvern"),
+    ("asb_magmasaur_lava_lizard.ini", "Magmasaur"),
+    ("asb_rex_262.ini", "Rex"),
     ("asb_carcha.ini", "Carcharodontosaurus"),
 ):
     fixture = ROOT / "tests" / "fixtures" / fixture_name
@@ -151,11 +153,41 @@ for fixture_name, expected_species in (
             f"resolvedStats={[stat.get('name') for stat in resolved_stats]}, "
             f"wildLevelSum={payload.get('wildLevelSum')}"
         )
+    wild_pool = int(payload.get("wildLevelSum") or 0)
+    domestic_pool = int(payload.get("domesticLevelSum") or 0)
+    if wild_pool + domestic_pool != int(payload.get("level") or 0) - 1:
+        raise RuntimeError(
+            f"ASB level pools do not add up for {fixture_name}: "
+            f"wild={wild_pool}, domestic={domestic_pool}, level={payload.get('level')}"
+        )
+    for stat in resolved_stats:
+        for candidate in stat.get("candidates", []):
+            wild = int(candidate.get("wild", -1))
+            domestic = int(candidate.get("domestic", -1))
+            if wild < 0 or domestic < 0 or wild > wild_pool or domestic > domestic_pool:
+                raise RuntimeError(
+                    f"ASB returned an out-of-pool candidate for {fixture_name}: "
+                    f"{stat.get('name')} {candidate}"
+                )
+    candidate_report = {
+        stat.get("name"): {
+            "count": len(stat.get("candidates", [])),
+            "wild": [
+                min(int(item["wild"]) for item in stat["candidates"]),
+                max(int(item["wild"]) for item in stat["candidates"]),
+            ],
+            "domestic": [
+                min(int(item["domestic"]) for item in stat["candidates"]),
+                max(int(item["domestic"]) for item in stat["candidates"]),
+            ],
+        }
+        for stat in resolved_stats
+    }
     print(
-        f"ASB integration OK: {fixture_name}; "
-        f"species={payload.get('species')}; "
-        f"resolved={[stat.get('name') for stat in resolved_stats]}; "
-        f"unique={payload.get('uniqueResults')}"
+        f"ASB regression OK: {fixture_name}; species={payload.get('species')}; "
+        f"level={payload.get('level')}; wildPool={wild_pool}; domesticPool={domestic_pool}; "
+        f"valid={payload.get('validResults')}; unique={payload.get('uniqueResults')}; "
+        f"candidates={json.dumps(candidate_report, sort_keys=True)}"
     )
 
 (ROOT / "dist" / "app" / "VERSION").write_text(
