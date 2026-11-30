@@ -4,6 +4,7 @@ using ARKBreedingStats.Library;
 using ARKBreedingStats.importExported;
 using ARKBreedingStats.miscClasses;
 using ARKBreedingStats.values;
+using ARKBreedingStats.mods;
 using ARKBreedingStats.species;
 
 static void WriteError(string message)
@@ -28,9 +29,11 @@ try
 
     Ark.SetUndefinedColorId(true);
     var values = Values.V;
-    // Match the upstream ASB test/portable initialization path: no mod manifest
-    // is required for the built-in official ASA species values.
-    values.SetModsManifest(null);
+    // Match the upstream WinForms startup: load the bundled manifest before
+    // Values.LoadValues so official ASA expansion values (including ASA-only
+    // species such as Maeguana) are registered in the species database.
+    var modsManifest = ModsManifest.TryLoadModManifestFile().GetAwaiter().GetResult();
+    values.SetModsManifest(modsManifest);
     values = values.LoadValues(true, out var loadError, out var loadTitle);
     if (!string.IsNullOrWhiteSpace(loadError))
         throw new InvalidOperationException((loadTitle ?? "ASB values") + ": " + loadError);
