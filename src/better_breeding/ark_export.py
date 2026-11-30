@@ -45,20 +45,24 @@ def parse_color(value):
     if not match:
         return None
     raw = [float(v) for v in match.groups()]
-    linear = [max(0.0, min(1.0, v)) for v in raw[:3]]
-    srgb = [12.92 * c if c <= 0.0031308 else 1.055 * (c ** (1 / 2.4)) - 0.055 for c in linear]
+    # ColorSet stores linear RGBA, not just RGB. Alpha distinguishes several
+    # ASA dye IDs that share the same visible RGB (for example 1 vs 131).
+    # Keep HDR values such as Dino Albino (ID 36) intact for ID matching;
+    # clamp only the display conversion to sRGB.
+    linear_rgb = [max(0.0, min(1.0, v)) for v in raw[:3]]
+    srgb = [12.92 * c if c <= 0.0031308 else 1.055 * (c ** (1 / 2.4)) - 0.055 for c in linear_rgb]
     alpha = max(0.0, min(1.0, raw[3]))
     rgba = [*srgb, alpha]
     rgb = [round(c * 255) for c in srgb]
     definitions = _ark_color_definitions()
     nearest = min(
         definitions,
-        key=lambda item: sum((linear[i] - float(item["linear_rgba"][i])) ** 2 for i in range(3)),
+        key=lambda item: sum((raw[i] - float(item["linear_rgba"][i])) ** 2 for i in range(4)),
         default=None,
     )
     result = {"rgba": rgba, "linear_rgba": raw, "hex": "#{:02X}{:02X}{:02X}".format(*rgb), "alpha": alpha}
     if nearest:
-        distance = sum((linear[i] - float(nearest["linear_rgba"][i])) ** 2 for i in range(3)) ** 0.5
+        distance = sum((raw[i] - float(nearest["linear_rgba"][i])) ** 2 for i in range(4)) ** 0.5
         result.update({
             "ark_color_id": int(nearest["id"]),
             "ark_color_name": nearest["name"],
