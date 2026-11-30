@@ -79,6 +79,10 @@ def _calculate(profile, index, wild, domestic, imprint, te=1.0):
     additive = bool(additive_levels.get(str(index), additive_levels.get(index, False)))
     imprint_values = profile.get("statImprintMult") or IMPRINT_DEFAULT
     imprint_stat = float(imprint_values[index]) if index < len(imprint_values) else 0.0
+    # ASB's default extraction profile disables the imprint speed multiplier
+    # unless the server's speed-leveling option is explicitly enabled.
+    if index == 9:
+        imprint_stat = 0.0
     imprint_multiplier = 1.0 + imprint_stat * float(imprint)
     tbhm = float(profile.get("TamedBaseHealthMultiplier") or 1.0) if index == 0 else 1.0
     add_when_tamed = add_raw * tam
