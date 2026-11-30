@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.17 - Library stat points and exact color IDs
+- Add Wild/Domestic stat allocation and value table to the full Library view.
+- Show all six color regions and their ARK color IDs in Library and Last 15 Exports.
+- Use only region and ID text for color labels; keep swatches as visual previews.
+- Match ARK color IDs against all four linear RGBA channels, distinguishing dye IDs with duplicate RGB values and preserving HDR colors such as Dino Albino.
+- Recalculate color IDs from stored raw exports so existing library entries receive the corrected mapping without re-importing.
+
+
 ## 0.1.16 - Steam-style creature library
 - Remove the separate Stats and Ancestry tabs; retain statistics in the existing Overview and full export data in Raw export.
 - Rename the creature list to Last 15 Exports and show only the 15 most recently imported exports.
