@@ -25,6 +25,9 @@ RandomMutationsFemale=2
 BabyAge=1.000000
 CharacterLevel=45
 DinoImprintingQuality=0.75
+NumberOfLevelUpPoints[0]=12
+NumberOfLevelUpPoints[1]=8
+NumberOfLevelUpPoints[8]=34
 
 [Colorization]
 ColorSet[0]=(R=0.040000,G=0.040000,B=0.040000,A=0.000000)
@@ -58,6 +61,9 @@ def test_parse_export():
     assert dino.neutered is False
     assert dino.stats["Health"] > 416
     assert dino.stats["Food"] == 2484
+    assert dino.stat_points["Health"] == 12
+    assert dino.stat_points["Stamina"] == 8
+    assert dino.stat_points["Melee Damage"] == 34
     assert dino.colors[1]["hex"] == "#FFB795"
     assert dino.colors[1]["linear_rgba"][:3] == [1.0, 0.475, 0.3]
     assert dino.mutations_male == 1
