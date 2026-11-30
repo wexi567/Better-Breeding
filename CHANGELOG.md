@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11 - Official ASA species loading in the ASB bridge
+- Load the bundled upstream ARK Smart Breeding mods manifest before initializing species values, ensuring ASA-only creatures such as Maeguana are recognized.
+- Add the AKAGAMI Maeguana export as a Windows ASB integration regression test.
+- Verify the wild/domestic level pools and the four reported stat allocations against the user's ASB reference.
+
 ## 0.1.6 - Single-screen creature Overview
 - Rework Overview into a side-by-side layout with stat values and Wild/Domestic allocations on the left, creature portrait and six color regions on the right.
 - Show imprint and combined mutation count directly in Overview.
