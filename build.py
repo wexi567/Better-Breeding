@@ -189,25 +189,25 @@ for fixture_name, expected_species in (
     if source_path not in sys.path:
         sys.path.insert(0, source_path)
     from better_breeding.ark_export import parse_export
-    from better_breeding.stat_extractor import infer_stat_points
 
+    # parse_export calls the same inference entry point used by the app UI.
     creature = parse_export(fixture.read_text(encoding="utf-8"), fixture.name)
-    app_result = infer_stat_points(creature)
-    expected_status = "exact" if payload.get("uniqueResults") else "ambiguous"
-    if app_result.get("engine") != "ARK Smart Breeding":
+    app_status = creature.stat_point_status
+    app_message = creature.stat_point_message
+    if "ARK Smart Breeding" not in app_message:
         raise RuntimeError(
-            f"Application did not use the ASB engine for {fixture_name}: "
-            f"{app_result.get('message')}"
+            f"Application did not use the ASB engine for {fixture_name}: {app_message}"
         )
-    if app_result.get("status") != expected_status:
+    expected_status = "exact" if payload.get("uniqueResults") else "ambiguous"
+    if app_status != expected_status:
         raise RuntimeError(
             f"Application status differs from ASB for {fixture_name}: "
-            f"app={app_result.get('status')}, ASB={expected_status}"
+            f"app={app_status}, ASB={expected_status}"
         )
-    if app_result.get("pool") != wild_pool:
+    if creature.stat_point_pool != wild_pool:
         raise RuntimeError(
             f"Application wild-level pool differs from ASB for {fixture_name}: "
-            f"app={app_result.get('pool')}, ASB={wild_pool}"
+            f"app={creature.stat_point_pool}, ASB={wild_pool}"
         )
     for stat in payload.get("stats", []):
         name = stat.get("name", "Unknown")
@@ -217,8 +217,8 @@ for fixture_name, expected_species in (
         }
         if len(pairs) == 1:
             wild, domestic = next(iter(pairs))
-            if (app_result.get("wild_points", {}).get(name) != wild
-                    or app_result.get("domestic_points", {}).get(name) != domestic):
+            if (creature.stat_points.get(name) != wild
+                    or creature.domestic_points.get(name) != domestic):
                 raise RuntimeError(
                     f"Application lost an exact ASB result for {fixture_name}: "
                     f"{name} expected {(wild, domestic)}"
@@ -230,11 +230,11 @@ for fixture_name, expected_species in (
                 "wild": [min(wild_values), max(wild_values)],
                 "domestic": [min(domestic_values), max(domestic_values)],
             }
-            if app_result.get("ranges", {}).get(name) != expected_range:
+            if creature.stat_point_ranges.get(name) != expected_range:
                 raise RuntimeError(
                     f"Application range differs from ASB for {fixture_name}: "
                     f"{name} expected {expected_range}, got "
-                    f"{app_result.get('ranges', {}).get(name)}"
+                    f"{creature.stat_point_ranges.get(name)}"
                 )
 
     print(
