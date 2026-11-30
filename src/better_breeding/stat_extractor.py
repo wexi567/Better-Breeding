@@ -269,11 +269,21 @@ def infer_stat_points(creature):
         wild_options = range(wild_pool + 1) if can_wild else (0,)
         domestic_options = range(domestic_pool + 1) if can_dom else (0,)
         tolerance = _float_tolerance(value)
+        # ASB treats a displayed imprint percentage as a range (typically
+        # rounded to whole percent), not as an infinitely precise scalar.
+        # This is essential for high-level bred creatures where a tiny imprint
+        # difference changes the inferred melee/health values.
+        imprint_low = max(0.0, imprint - 0.005) if imprint > 0 else imprint
+        imprint_high = imprint + 0.005 if imprint > 0 else imprint
         choices = []
         for wild in wild_options:
             for domestic in domestic_options:
-                calculated = _calculate(profile, index, wild, domestic, imprint, 1.0)
-                if calculated is not None and abs(calculated - value) <= tolerance:
+                low_value = _calculate(profile, index, wild, domestic, imprint_low, 1.0)
+                high_value = _calculate(profile, index, wild, domestic, imprint_high, 1.0)
+                if low_value is None or high_value is None:
+                    continue
+                calculated_low, calculated_high = sorted((low_value, high_value))
+                if calculated_low - tolerance <= value <= calculated_high + tolerance:
                     choices.append((wild, domestic))
         if not choices:
             unresolved.append(name)
