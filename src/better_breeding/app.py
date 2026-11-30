@@ -198,6 +198,20 @@ class MainWindow(QMainWindow):
             color_row.addLayout(cell)
             self.color_labels.append(swatch)
         ov.addLayout(color_row)
+        self.allocation_summary = QLabel("Stat point allocation will appear here.")
+        self.allocation_summary.setObjectName("Muted")
+        ov.addWidget(self.allocation_summary)
+        self.points_table = QTableWidget(0, 4)
+        self.points_table.setHorizontalHeaderLabels(["Stat", "Value", "W", "M"])
+        self.points_table.verticalHeader().setVisible(False)
+        self.points_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.points_table.setSelectionMode(QTableWidget.NoSelection)
+        self.points_table.setAlternatingRowColors(True)
+        self.points_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for column in (1, 2, 3):
+            self.points_table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        self.points_table.setMinimumHeight(190)
+        ov.addWidget(self.points_table)
         ov.addStretch()
         self.tabs.addTab(self.overview, "Overview")
         self.stats_text = QTextEdit()
@@ -378,6 +392,8 @@ class MainWindow(QMainWindow):
         self.portrait.clear()
         self.portrait.setText("Species portrait not installed")
         self.stats_text.clear()
+        self.points_table.setRowCount(0)
+        self.allocation_summary.setText("Stat point allocation will appear here.")
         self.ancestry_text.clear()
         self.raw_text.clear()
         for index, label in enumerate(self.color_labels):
@@ -414,7 +430,7 @@ class MainWindow(QMainWindow):
         payload = json.loads(data["payload_json"])
         # Upgrade already-imported library entries in memory: older releases
         # stored the raw export but did not calculate stat allocations.
-        if "stat_point_status" not in payload and payload.get("raw_text"):
+        if payload.get("raw_text"):
             try:
                 upgraded = parse_export(payload["raw_text"], data.get("source_file") or "")
                 payload = upgraded.to_dict()
@@ -448,6 +464,7 @@ class MainWindow(QMainWindow):
         point_status = payload.get("stat_point_status", "unavailable")
         point_message = payload.get("stat_point_message", "")
         wild_pool = payload.get("stat_point_pool")
+        unallocated = payload.get("stat_point_unallocated", {})
         if point_status == "exact" and wild_pool is not None:
             domestic_pool = max(0, int(payload.get("level") or data["level"] or 1) - 1 - int(wild_pool))
             stat_lines = [f"Allocation: exact  ·  {wild_pool} wild + {domestic_pool} domestic points", ""]
@@ -455,8 +472,43 @@ class MainWindow(QMainWindow):
             stat_lines = ["Allocation: ambiguous  ·  more than one distribution matches the export", ""]
         elif point_status == "direct":
             stat_lines = ["Allocation: read directly from export", ""]
+        elif point_status == "partial":
+            stat_lines = [f"Allocation: partial  ·  {point_message}", ""]
         else:
             stat_lines = [f"Allocation: unavailable  ·  {point_message}", ""]
+
+        self.points_table.setRowCount(0)
+        for key, value in stats.items():
+            if key in ("Torpidity", "Water", "Temperature", "Fortitude", "Crafting Skill"):
+                continue
+            row_index = self.points_table.rowCount()
+            self.points_table.insertRow(row_index)
+            display_value = f"{(value + 1.0) * 100:.1f}%" if key in ("Melee Damage", "Movement Speed") else f"{value:g}"
+            cells = [key, display_value]
+            if key in point_ranges:
+                wr = point_ranges[key]["wild"]
+                dr = point_ranges[key]["domestic"]
+                cells.extend([f"{wr[0]}–{wr[1]}", f"{dr[0]}–{dr[1]}"])
+            else:
+                cells.extend([str(stat_points[key]) if key in stat_points else "—",
+                              str(domestic_points[key]) if key in domestic_points else "—"])
+            for column, cell in enumerate(cells):
+                item = QTableWidgetItem(cell)
+                if column in (1, 2, 3):
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.points_table.setItem(row_index, column, item)
+
+        if point_status == "partial":
+            w_left = unallocated.get("wild", [0, 0])
+            d_left = unallocated.get("domestic", [0, 0])
+            self.allocation_summary.setText(f"Partial allocation  ·  unassigned: wild {w_left[0]}–{w_left[1]} / domestic {d_left[0]}–{d_left[1]}")
+        elif point_status == "exact":
+            self.allocation_summary.setText(f"{wild_pool} wild points  ·  {max(0, int(payload.get('level') or data['level'] or 1) - 1 - int(wild_pool))} domestic points")
+        elif point_status == "direct":
+            self.allocation_summary.setText("Point values read directly from the export")
+        else:
+            self.allocation_summary.setText(point_message or "Point allocation unavailable")
+
         for key, value in stats.items():
             if key == "Torpidity" and wild_pool is not None:
                 suffix = f"  ·  determines {wild_pool} wild levels (not allocated to Torpidity)"
@@ -474,7 +526,8 @@ class MainWindow(QMainWindow):
                 suffix = "  ·  not a level-up stat"
             else:
                 suffix = "  ·  points unresolved"
-            stat_lines.append(f"{key}: {value:g}{suffix}")
+            shown = f"{(value + 1.0) * 100:.1f}%" if key in ("Melee Damage", "Movement Speed", "Crafting Skill") else f"{value:g}"
+            stat_lines.append(f"{key}: {shown}{suffix}")
         self.stats_text.setPlainText("\n".join(stat_lines) or "No stat values found in this export.")
         ancestry = json.loads(data["ancestry_json"])
         self.ancestry_text.setPlainText(json.dumps(ancestry, indent=2, ensure_ascii=False) or "No ancestry values were included in this export.")

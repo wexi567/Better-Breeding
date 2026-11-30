@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4 - Carcha stat correction, complete portrait matching and Overview allocations
+- Correct Carcharodontosaurus Health taming-additive handling using its species-specific ASA multiplier.
+- Account for hidden wild Movement Speed levels instead of dropping them from the level pool.
+- Preserve partial allocations and explicitly report any remaining unassigned levels instead of marking every stat unavailable.
+- Resolve portrait filenames through the species blueprint-to-display-name dataset, including Carcharodontosaurus/Carcha.
+- Validate cached/downloaded portrait and mask PNGs and refresh invalid cache files.
+- Show stat values and Wild/Domestic points beneath the portrait and colour regions in Overview.
+- Display Melee Damage and Movement Speed using the in-game percentage conversion; do not treat Fortitude as a percentage stat.
+
 ## 0.1.3 - Accurate stat allocation and portrait matching
 - Infer bred creature wild and domestic stat points from species-specific ASA formulas, imprint, torpor and total level.
 - Clearly report exact, ambiguous or unavailable allocations instead of presenting a missing raw field as the only source.

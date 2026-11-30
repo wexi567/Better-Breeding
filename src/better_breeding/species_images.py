@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json, re, urllib.request
 from pathlib import Path
+from functools import lru_cache
 from urllib.parse import quote
 from better_breeding.database import APP_DIR
 
@@ -19,6 +20,7 @@ ALIASES = {
     "mosa": ["Mosasaurus"], "tuso": ["Tusoteuthis"], "yuty": ["Yutyrannus"],
     "dedi": ["Doedicurus"], "doo": ["Dodo"], "maewing": ["Maewing"],
     "gacha": ["Gacha"], "owl": ["Snow Owl"], "snowowl": ["Snow Owl"],
+    "carcha": ["Carcharodontosaurus"],
 }
 
 def _request(url):
@@ -61,8 +63,20 @@ def _index():
     INDEX.write_text(json.dumps({"schema_version": 2, "names": names}, ensure_ascii=False), encoding="utf-8")
     return names
 
+@lru_cache(maxsize=1)
+def _species_names_by_blueprint():
+    path = Path(__file__).with_name("species_stats_asa.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {re.sub(r"_C$", "", item.get("blueprintPath", "")): item.get("name", "")
+                for item in data.get("species", []) if item.get("blueprintPath")}
+    except (OSError, ValueError, TypeError):
+        return {}
+
 def _candidate_names(tag, species, blueprint):
-    raw = [tag, species]
+    normalized_blueprint = re.sub(r"_C$", "", (blueprint or "").strip())
+    profile_name = _species_names_by_blueprint().get(normalized_blueprint, "")
+    raw = [tag, species, profile_name]
     class_name = blueprint.rsplit("/", 1)[-1].split(".", 1)[0].replace("_Character_BP", "")
     raw.append(class_name)
     for value in list(raw):
@@ -106,10 +120,18 @@ def ensure_species_images(tag: str, species: str, blueprint: str = ""):
         return None
     folder = CACHE / re.sub(r"[^A-Za-z0-9_-]", "_", chosen[:-4])
     base_path, mask_path = folder / "base.png", folder / "mask.png"
-    if not base_path.exists() or not mask_path.exists():
+    def valid_png(path):
+        try:
+            with path.open("rb") as handle:
+                return handle.read(8) == b"\x89PNG\r\n\x1a\n"
+        except OSError:
+            return False
+    if not valid_png(base_path) or not valid_png(mask_path):
         folder.mkdir(parents=True, exist_ok=True)
         base_bytes = _request(RAW + quote(chosen))
         mask_bytes = _request(RAW + quote(mask_name))
+        if not base_bytes.startswith(b"\x89PNG\r\n\x1a\n") or not mask_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise RuntimeError("The upstream portrait or colour mask is not a valid PNG.")
         base_path.write_bytes(base_bytes)
         mask_path.write_bytes(mask_bytes)
         license_path = CACHE / "LICENSE.txt"

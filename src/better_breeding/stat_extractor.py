@@ -55,14 +55,16 @@ def _stat_value(creature, index):
     if value is None:
         return None
     # Export files store percentage stats as the bonus (e.g. 4.31 for 431%).
-    return float(value) + (1.0 if index >= 8 else 0.0)
+    return float(value) + (1.0 if index in (8, 9, 11) else 0.0)
 
 
-def _multipliers(index):
+def _multipliers(index, profile=None):
     # Official/default ASA server settings used by ARK Smart Breeding.
     idm = 0.2 if index == 0 else 0.17 if index == 8 else 1.0
     tam = 0.14 if index in (0, 8) else 1.0
     tmm = 0.44 if index in (0, 8) else 1.0
+    overrides = (profile or {}).get("statTamedAddMultiplier") or {}
+    tam = float(overrides.get(str(index), overrides.get(index, tam)))
     return idm, tam, tmm
 
 
@@ -73,7 +75,7 @@ def _calculate(profile, index, wild, domestic, imprint, te=1.0):
     raw = raw_stats[index]
     raw = list(raw) + [0.0] * (5 - len(raw))
     base, inc_wild, inc_dom, add_raw, mult_raw = map(float, raw[:5])
-    idm, tam, tmm = _multipliers(index)
+    idm, tam, tmm = _multipliers(index, profile)
     additive_levels = profile.get("statLevelUpsAdditive") or {}
     additive = bool(additive_levels.get(str(index), additive_levels.get(index, False)))
     imprint_values = profile.get("statImprintMult") or IMPRINT_DEFAULT
@@ -117,7 +119,7 @@ def _wild_level_pool(creature, profile, imprint):
     if value is None or value <= 0:
         return None, "The export does not contain a usable torpor value."
 
-    _, tam, tmm = _multipliers(torpor_index)
+    _, tam, tmm = _multipliers(torpor_index, profile)
     imprint_values = profile.get("statImprintMult") or IMPRINT_DEFAULT
     imprint_stat = float(imprint_values[torpor_index]) if torpor_index < len(imprint_values) else 0.0
     imprint_multiplier = 1.0 + imprint_stat * imprint
@@ -137,6 +139,7 @@ def _wild_level_pool(creature, profile, imprint):
 
 
 def _reachable(candidates, target_wild, target_domestic):
+    """Find exact allocations, or the fullest consistent partial allocation."""
     prefix = [{(0, 0)}]
     for choices in candidates:
         next_states = set()
@@ -147,7 +150,13 @@ def _reachable(candidates, target_wild, target_domestic):
                     next_states.add((w, d))
         prefix.append(next_states)
 
-    if (target_wild, target_domestic) not in prefix[-1]:
+    final_states = prefix[-1]
+    if (target_wild, target_domestic) in final_states:
+        target_states = {(target_wild, target_domestic)}
+    elif final_states:
+        best_total = max(w + d for w, d in final_states)
+        target_states = {(w, d) for w, d in final_states if w + d == best_total}
+    else:
         return None
 
     suffix = [set() for _ in range(len(candidates) + 1)]
@@ -164,14 +173,15 @@ def _reachable(candidates, target_wild, target_domestic):
     possible = []
     for index, choices in enumerate(candidates):
         valid = set()
-        for prefix_wild, prefix_dom in prefix[index]:
-            for wild, dom in choices:
-                remainder = (target_wild - prefix_wild - wild, target_domestic - prefix_dom - dom)
-                if remainder in suffix[index + 1]:
-                    valid.add((wild, dom))
+        for target_wild_used, target_dom_used in target_states:
+            for prefix_wild, prefix_dom in prefix[index]:
+                for wild, dom in choices:
+                    remainder = (target_wild_used - prefix_wild - wild,
+                                 target_dom_used - prefix_dom - dom)
+                    if remainder in suffix[index + 1]:
+                        valid.add((wild, dom))
         possible.append(valid)
 
-    # Count complete solutions, capped at 2 (we only need unique vs ambiguous).
     counts = {(0, 0): 1}
     for choices in candidates:
         updated = {}
@@ -181,7 +191,10 @@ def _reachable(candidates, target_wild, target_domestic):
                 if key[0] <= target_wild and key[1] <= target_domestic:
                     updated[key] = min(2, updated.get(key, 0) + count)
         counts = updated
-    return possible, counts.get((target_wild, target_domestic), 0)
+    solution_count = min(2, sum(counts.get(state, 0) for state in target_states))
+    used_wild = [state[0] for state in target_states]
+    used_domestic = [state[1] for state in target_states]
+    return possible, solution_count, (min(used_wild), max(used_wild)), (min(used_domestic), max(used_domestic))
 
 
 def infer_stat_points(creature):
@@ -248,7 +261,7 @@ def infer_stat_points(creature):
 
         raw = list(raw) + [0.0] * 5
         inc_wild, inc_dom = float(raw[1]), float(raw[2])
-        can_wild = not (skip_wild & (1 << index)) and inc_wild > 0
+        can_wild = bool(skip_wild & (1 << index)) or inc_wild > 0
         idm, _, _ = _multipliers(index)
         can_dom = inc_dom > 0
         wild_options = range(wild_pool + 1) if can_wild else (0,)
@@ -271,8 +284,8 @@ def infer_stat_points(creature):
     if solved is None:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
                 "pool": wild_pool,
-                "message": "The stat values do not add up to the level-derived wild/domestic point totals."}
-    possible, solution_count = solved
+                "message": "No consistent stat-point allocation could be recovered from the exported values."}
+    possible, solution_count, used_wild, used_domestic = solved
     wild_points, domestic_points, ranges = {}, {}, {}
     ambiguous = False
     for name, options in zip(names, possible):
@@ -287,9 +300,21 @@ def infer_stat_points(creature):
                 "wild": [min(wild_values), max(wild_values)],
                 "domestic": [min(domestic_values), max(domestic_values)],
             }
-    status = "ambiguous" if ambiguous or solution_count != 1 else "exact"
+    partial = used_wild != (wild_pool, wild_pool) or used_domestic != (domestic_pool, domestic_pool)
+    status = "partial" if partial else "ambiguous" if ambiguous or solution_count != 1 else "exact"
+    unallocated = {
+        "wild": [wild_pool - used_wild[1], wild_pool - used_wild[0]],
+        "domestic": [domestic_pool - used_domestic[1], domestic_pool - used_domestic[0]],
+    }
+    if status == "exact":
+        message = "Unique allocation found."
+    elif status == "partial":
+        message = (f"Stat values match, but {unallocated['wild'][0]}–{unallocated['wild'][1]} wild and "
+                   f"{unallocated['domestic'][0]}–{unallocated['domestic'][1]} domestic levels remain unassigned.")
+    else:
+        message = "More than one allocation matches the exported values."
     return {
         "status": status, "wild_points": wild_points, "domestic_points": domestic_points,
-        "ranges": ranges, "pool": wild_pool,
-        "message": "Unique allocation found." if status == "exact" else "More than one allocation matches the exported values.",
+        "ranges": ranges, "pool": wild_pool, "unallocated_points": unallocated,
+        "message": message,
     }

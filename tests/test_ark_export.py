@@ -234,3 +234,50 @@ def test_portrait_renderer_applies_region_zero_mask(tmp_path):
     result = render_portrait(base_path, mask_path, {0: {"rgba": [1.0, 0.0, 0.0, 1.0]}})
     assert result.getpixel((0, 0)) == (128, 0, 0, 255)
     assert result.getpixel((3, 0)) == (128, 128, 128, 255)
+
+
+CARCHA_EXPORT = """[Dino Data]
+DinoClass=/Game/PrimalEarth/Dinos/Carcharodontosaurus/Carcha_Character_BP.Carcha_Character_BP_C
+DinoNameTag=Carcha
+ImprinterName=wanglin
+BabyAge=1
+CharacterLevel=434
+DinoImprintingQuality=0
+[Max Character Status Values]
+Health=16000
+Stamina=552
+Torpidity=135960
+Oxygen=150
+Food=4000
+Water=100
+Temperature=0
+Weight=1222
+Melee Damage=24.0540504
+Movement Speed=0
+Fortitude=0
+Crafting Skill=0
+[Dino Ancestry]
+DinoAncestorsCount=0
+DinoAncestorsMale=0
+"""
+
+def test_carcha_export_uses_species_health_taming_additive_and_recovers_partial_points():
+    dino = parse_export(CARCHA_EXPORT, "carcha.ini")
+    assert dino.stat_point_pool == 361
+    assert dino.stat_point_status == "partial"
+    assert dino.stat_points.get("Health") == 0
+    assert dino.domestic_points.get("Health") == 0
+    assert "Health does not match" not in dino.stat_point_message
+    assert dino.stats["Melee Damage"] + 1 == 25.0540504
+    assert dino.stat_point_unallocated["wild"][0] >= 0
+    assert dino.stat_point_unallocated["domestic"][0] >= 0
+
+def test_carcha_image_uses_blueprint_profile_display_name():
+    names = ["Carcharodontosaurus_ASA.png", "Carcharodontosaurus_ASA_m.png"]
+    assert choose_image_name(names, "Carcha", "Carcha", "/Game/PrimalEarth/Dinos/Carcharodontosaurus/Carcha_Character_BP.Carcha_Character_BP_C") == "Carcharodontosaurus_ASA.png"
+
+def test_percentage_stat_conversion_does_not_change_fortitude():
+    from better_breeding.stat_extractor import _stat_value
+    dino = parse_export(CARCHA_EXPORT, "carcha.ini")
+    assert _stat_value(dino, 8) == 25.0540504
+    assert _stat_value(dino, 10) == 0.0

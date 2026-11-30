@@ -53,6 +53,7 @@ class CreatureExport:
     stat_point_status: str = "unavailable"
     stat_point_message: str = ""
     stat_point_pool: int | None = None
+    stat_point_unallocated: dict[str, list[int]] = field(default_factory=dict)
     colors: dict[int, dict[str, Any]] = field(default_factory=dict)
     ancestry: dict[str, Any] = field(default_factory=dict)
     extra: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -149,4 +150,5 @@ def parse_export(text: str, source_name: str = "") -> CreatureExport:
     result.stat_point_status = allocation["status"]
     result.stat_point_message = allocation["message"]
     result.stat_point_pool = allocation["pool"]
+    result.stat_point_unallocated = allocation.get("unallocated_points", {})
     return result
