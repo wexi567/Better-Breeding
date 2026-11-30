@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from better_breeding.ark_export import parse_export
+from better_breeding import stat_extractor
 from better_breeding.database import CreatureDatabase
 from better_breeding.portraits import render_portrait
 from better_breeding.species_images import choose_image_name
@@ -319,6 +320,36 @@ Crafting Skill=0
 DinoAncestorsCount=0
 DinoAncestorsMale=0
 """
+
+def test_unique_local_rex_allocation_is_not_overridden_by_ambiguous_asb(monkeypatch):
+    dino = parse_export(REAL_REX_262, "rex-262.ini")
+    monkeypatch.setattr(
+        stat_extractor,
+        "_infer_with_asb_bridge",
+        lambda creature: {
+            "status": "partial",
+            "wild_points": {"Health": 47},
+            "domestic_points": {"Health": 41},
+            "ranges": {"Stamina": {"wild": [0, 24], "domestic": [0, 24]}},
+            "pool": 198,
+            "message": "Possible allocations calculated by ARK Smart Breeding.",
+        },
+    )
+    result = stat_extractor.infer_stat_points(dino)
+    assert result["status"] == "exact"
+    assert result["wild_points"]["Melee Damage"] == 35
+    assert result["domestic_points"]["Melee Damage"] == 22
+
+
+def test_pyromane_blueprint_is_present_in_current_asa_species_profiles():
+    from types import SimpleNamespace
+    creature = SimpleNamespace(
+        species_path="/Game/ASA/Dinos/FireLion/FireLion_Character_BP.FireLion_Character_BP"
+    )
+    profile = stat_extractor._profile(creature)
+    assert profile is not None
+    assert profile["name"] == "Pyromane"
+
 
 def test_real_rex_262_recovers_unique_allocation_and_does_not_assign_wild_speed():
     dino = parse_export(REAL_REX_262, "rex-262.ini")
