@@ -60,17 +60,19 @@ try
         Troodonism.AffectedStats.None);
 
     var statNames = new[] { "Health", "Stamina", "Torpidity", "Oxygen", "Food", "Water", "Temperature", "Weight", "Melee Damage", "Movement Speed", "Fortitude", "Crafting Skill" };
-    var stats = Enumerable.Range(0, Stats.StatsCount).Select(index => new
-    {
-        name = index < statNames.Length ? statNames[index] : "Stat " + index,
-        value = creature.statValues[index],
-        candidates = extraction.Results[index].Select(result => new
+    var stats = Enumerable.Range(0, Stats.StatsCount)
+        .Where(index => index != Stats.Torpidity)
+        .Select(index => new
         {
-            wild = result.LevelWild,
-            mutation = result.LevelMut,
-            domestic = result.LevelDom
-        }).ToArray()
-    }).ToArray();
+            name = index < statNames.Length ? statNames[index] : "Stat " + index,
+            value = creature.statValues[index],
+            candidates = extraction.Results[index].Select(result => new
+            {
+                wild = result.LevelWild,
+                mutation = result.LevelMut,
+                domestic = result.LevelDom
+            }).ToArray()
+        }).ToArray();
 
     Console.WriteLine(JsonSerializer.Serialize(new
     {
