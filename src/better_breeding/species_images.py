@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from better_breeding.database import APP_DIR
 
-API = "https://api.github.com/repos/arkutils/species-images/contents/images"
+API = "https://api.github.com/repos/arkutils/species-images/git/trees/main?recursive=1"
 RAW = "https://raw.githubusercontent.com/arkutils/species-images/main/images/"
 CACHE = APP_DIR / "species_images"
 INDEX = APP_DIR / "species_image_index.json"
@@ -30,20 +30,35 @@ def _index():
     APP_DIR.mkdir(parents=True, exist_ok=True)
     try:
         cached = json.loads(INDEX.read_text(encoding="utf-8"))
-        if cached.get("names"):
+        if cached.get("schema_version") == 2 and cached.get("names"):
             return cached["names"]
     except Exception:
         pass
-    names = []
-    for page in range(1, 5):
-        url = API + f"?per_page=1000&page={page}"
-        items = json.loads(_request(url).decode("utf-8"))
-        if not isinstance(items, list):
-            break
-        names.extend(item["name"] for item in items if item.get("type") == "file")
-        if len(items) < 1000:
-            break
-    INDEX.write_text(json.dumps({"names": names}, ensure_ascii=False), encoding="utf-8")
+
+    # A recursive Git tree avoids the Contents API's 100-item page cap.
+    tree_data = json.loads(_request(API).decode("utf-8"))
+    tree = tree_data.get("tree", [])
+    names = [
+        item["path"].rsplit("/", 1)[-1]
+        for item in tree
+        if item.get("type") == "blob"
+        and item.get("path", "").startswith("images/")
+        and item.get("path", "").lower().endswith(".png")
+    ]
+    if tree_data.get("truncated") or not names:
+        # Fallback for an unusually large upstream tree.
+        names = []
+        for page in range(1, 101):
+            url = "https://api.github.com/repos/arkutils/species-images/contents/images" + f"?per_page=100&page={page}"
+            items = json.loads(_request(url).decode("utf-8"))
+            if not isinstance(items, list):
+                break
+            names.extend(item["name"] for item in items if item.get("type") == "file" and item["name"].lower().endswith(".png"))
+            if len(items) < 100:
+                break
+    if not names:
+        raise RuntimeError("The upstream species-image index returned no PNG files.")
+    INDEX.write_text(json.dumps({"schema_version": 2, "names": names}, ensure_ascii=False), encoding="utf-8")
     return names
 
 def _candidate_names(tag, species, blueprint):
@@ -64,34 +79,23 @@ def _normal_name(value):
     return re.sub(r"[^a-z0-9]", "", value.lower())
 
 
-def ensure_species_images(tag: str, species: str, blueprint: str = ""):
-    names = _index()
+
+def choose_image_name(names, tag: str, species: str, blueprint: str = ""):
+    """Resolve only an exact species filename; never guess from a prefix."""
     bases = {name for name in names if name.lower().endswith("_asa.png") and not name.lower().endswith("_asa_m.png")}
-    # GitHub filenames are case-sensitive; build a normalized index so exports
-    # with different capitalization, spaces or punctuation still resolve.
     normalized = {}
     for name in bases:
-        stem = name[:-8]  # remove "_ASA.png"
+        stem = name[:-8]
         normalized.setdefault(_normal_name(stem), []).append(name)
-    chosen = None
     for candidate in _candidate_names(tag, species, blueprint):
-        exact = candidate + "_ASA.png"
-        if exact in bases:
-            chosen = exact
-            break
         matches = normalized.get(_normal_name(candidate), [])
         if matches:
-            chosen = sorted(matches, key=lambda n: (n.lower().startswith("aberrant "), len(n), n.lower()))[0]
-            break
-        # Some ASA exports use a blueprint-derived name with an extra suffix.
-        key = _normal_name(candidate)
-        matches = sorted(
-            n for n in bases
-            if _normal_name(n[:-8]).startswith(key) or key.startswith(_normal_name(n[:-8]))
-        )
-        if matches:
-            chosen = matches[0]
-            break
+            return sorted(matches, key=lambda n: (len(n), n.lower()))[0]
+    return None
+
+def ensure_species_images(tag: str, species: str, blueprint: str = ""):
+    names = _index()
+    chosen = choose_image_name(names, tag, species, blueprint)
     if not chosen:
         return None
     mask_name = chosen[:-4] + "_m.png"
