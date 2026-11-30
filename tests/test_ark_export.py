@@ -281,3 +281,10 @@ def test_percentage_stat_conversion_does_not_change_fortitude():
     dino = parse_export(CARCHA_EXPORT, "carcha.ini")
     assert _stat_value(dino, 8) == 25.0540504
     assert _stat_value(dino, 10) == 0.0
+
+
+def test_species_image_lookup_falls_back_to_exact_plain_pair():
+    names = ["Direwolf.png", "Direwolf_m.png", "Direwolf_ASA.png", "Direwolf_ASA_m.png"]
+    assert choose_image_name(names, "Direwolf", "Direwolf", "/Game/Dinos/Direwolf_Character_BP.Direwolf_Character_BP_C") == "Direwolf_ASA.png"
+    names = ["Direwolf.png", "Direwolf_m.png"]
+    assert choose_image_name(names, "Direwolf", "Direwolf", "/Game/Dinos/Direwolf_Character_BP.Direwolf_Character_BP_C") == "Direwolf.png"

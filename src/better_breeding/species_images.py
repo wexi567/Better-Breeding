@@ -96,13 +96,20 @@ def _normal_name(value):
 
 def choose_image_name(names, tag: str, species: str, blueprint: str = ""):
     """Resolve only an exact species filename; never guess from a prefix."""
-    bases = {name for name in names if name.lower().endswith("_asa.png") and not name.lower().endswith("_asa_m.png")}
-    normalized = {}
-    for name in bases:
-        stem = name[:-8]
-        normalized.setdefault(_normal_name(stem), []).append(name)
+    asa_bases = {name for name in names if name.lower().endswith("_asa.png") and not name.lower().endswith("_asa_m.png")}
+    plain_bases = {name for name in names if name.lower().endswith(".png")
+                   and not name.lower().endswith(("_m.png", "_asa.png"))}
+    def make_index(files, suffix):
+        result = {}
+        for name in files:
+            stem = name[:-len(suffix)]
+            result.setdefault(_normal_name(stem), []).append(name)
+        return result
+    asa_index = make_index(asa_bases, "_ASA.png")
+    plain_index = make_index(plain_bases, ".png")
     for candidate in _candidate_names(tag, species, blueprint):
-        matches = normalized.get(_normal_name(candidate), [])
+        key = _normal_name(candidate)
+        matches = asa_index.get(key) or plain_index.get(key) or []
         if matches:
             return sorted(matches, key=lambda n: (len(n), n.lower()))[0]
     return None
