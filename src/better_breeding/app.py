@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QPixmap
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export
 from better_breeding.database import CreatureDatabase, APP_DIR
@@ -17,6 +17,13 @@ QWidget { background:#111318; color:#E7EAF0; font-family:'Segoe UI'; font-size:1
 QMainWindow { background:#0D0F13; }
 QFrame#Panel { background:#181C24; border:1px solid #292F3A; border-radius:10px; }
 QLabel#Muted { color:#8C96A8; }
+QListWidget { background:#111720; border:1px solid #29313D; border-radius:8px; padding:5px; outline:0; }
+QListWidget::item { color:#C8D0DC; padding:12px 10px; border-bottom:1px solid #202936; }
+QListWidget::item:selected { background:#263D56; color:#FFFFFF; border-left:3px solid #398DE5; }
+QListWidget::item:hover:!selected { background:#1C2632; }
+QPushButton#LibraryAction { background:#1A9FFF; color:#07131D; border:0; border-radius:4px; padding:12px 22px; font-weight:700; }
+QPushButton#LibraryAction:hover { background:#48B5FF; }
+QFrame#LibraryHero { background:#171E28; border:1px solid #293544; border-radius:10px; }
 QLabel#Heading { color:#F3F5F8; font-size:15pt; font-weight:600; }
 QPushButton { background:#242B36; border:1px solid #343D4B; border-radius:7px; padding:8px 13px; }
 QPushButton:hover { background:#303A49; border-color:#58677C; }
@@ -117,7 +124,7 @@ class MainWindow(QMainWindow):
         title = QLabel("BETTER BREEDING")
         title.setObjectName("Heading")
         brand.addWidget(title)
-        subtitle = QLabel("ARK: SURVIVAL ASCENDED  /  CREATURE LIBRARY")
+        subtitle = QLabel("ARK: SURVIVAL ASCENDED  /  DINO EXPORT MANAGER")
         subtitle.setObjectName("Muted")
         brand.addWidget(subtitle)
         top.addLayout(brand)
@@ -141,11 +148,15 @@ class MainWindow(QMainWindow):
         actions.addWidget(self.button("Export JSON", self.export_json))
         actions.addWidget(self.button("Settings", self.settings_dialog))
         outer.addLayout(actions)
+        self.main_tabs = QTabWidget()
+        recent_page = QWidget()
+        recent_layout = QVBoxLayout(recent_page)
+        recent_layout.setContentsMargins(0, 0, 0, 0)
         split = QSplitter(Qt.Horizontal)
         left = QFrame()
         left.setObjectName("Panel")
         lv = QVBoxLayout(left)
-        lv.addWidget(QLabel("CREATURE LIBRARY"))
+        lv.addWidget(QLabel("LAST 15 EXPORTS"))
         self.count_label = QLabel("0 creatures")
         self.count_label.setObjectName("Muted")
         lv.addWidget(self.count_label)
@@ -232,10 +243,10 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.overview, "Overview")
         self.stats_text = QTextEdit()
         self.stats_text.setReadOnly(True)
-        self.tabs.addTab(self.stats_text, "Stats")
+        
         self.ancestry_text = QTextEdit()
         self.ancestry_text.setReadOnly(True)
-        self.tabs.addTab(self.ancestry_text, "Ancestry")
+        
         self.raw_text = QTextEdit()
         self.raw_text.setReadOnly(True)
         self.tabs.addTab(self.raw_text, "Raw export")
@@ -245,7 +256,10 @@ class MainWindow(QMainWindow):
         split.setStretchFactor(0, 7)
         split.setStretchFactor(1, 3)
         split.setSizes([820, 460])
-        outer.addWidget(split, 1)
+        recent_layout.addWidget(split, 1)
+        self.main_tabs.addTab(recent_page, "Last 15 Exports")
+        self.build_library_tab()
+        outer.addWidget(self.main_tabs, 1)
         footer = QHBoxLayout()
         footer.addWidget(QLabel("Local-only database  •  Updates via Better Breeding Launcher"))
         footer.addStretch()
@@ -254,6 +268,154 @@ class MainWindow(QMainWindow):
         footer.addWidget(version)
         outer.addLayout(footer)
         self.setCentralWidget(root)
+
+    def build_library_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 14, 16, 14)
+        header = QHBoxLayout()
+        heading = QLabel("LIBRARY")
+        heading.setObjectName("Heading")
+        header.addWidget(heading)
+        header.addStretch()
+        self.library_count = QLabel("0 creatures")
+        self.library_count.setObjectName("Muted")
+        header.addWidget(self.library_count)
+        layout.addLayout(header)
+
+        split = QSplitter(Qt.Horizontal)
+        sidebar = QFrame()
+        sidebar.setObjectName("Panel")
+        sidebar.setMinimumWidth(280)
+        side_layout = QVBoxLayout(sidebar)
+        side_title = QLabel("YOUR COLLECTION")
+        side_title.setObjectName("Muted")
+        side_layout.addWidget(side_title)
+        self.library_search = QLineEdit()
+        self.library_search.setPlaceholderText("Search your creatures…")
+        self.library_search.textChanged.connect(self.refresh_library)
+        side_layout.addWidget(self.library_search)
+        self.library_list = QListWidget()
+        self.library_list.currentItemChanged.connect(self.show_library_selection)
+        side_layout.addWidget(self.library_list, 1)
+        split.addWidget(sidebar)
+
+        hero = QFrame()
+        hero.setObjectName("LibraryHero")
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(24, 22, 24, 22)
+        hero_layout.setSpacing(12)
+        self.library_portrait = QLabel("Select a creature from your library")
+        self.library_portrait.setAlignment(Qt.AlignCenter)
+        self.library_portrait.setMinimumHeight(300)
+        self.library_portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:8px;color:#8995A6;")
+        hero_layout.addWidget(self.library_portrait, 1)
+        self.library_title = QLabel("Your ARK collection")
+        self.library_title.setObjectName("Heading")
+        hero_layout.addWidget(self.library_title)
+        self.library_subtitle = QLabel("Imported creatures are stored locally on this PC.")
+        self.library_subtitle.setObjectName("Muted")
+        hero_layout.addWidget(self.library_subtitle)
+        self.library_meta = QLabel("Choose a creature to see its details.")
+        self.library_meta.setObjectName("Muted")
+        hero_layout.addWidget(self.library_meta)
+        self.library_open_button = QPushButton("VIEW FULL EXPORT")
+        self.library_open_button.setObjectName("LibraryAction")
+        self.library_open_button.setEnabled(False)
+        self.library_open_button.clicked.connect(self.open_library_details)
+        hero_layout.addWidget(self.library_open_button, 0, Qt.AlignLeft)
+        split.addWidget(hero)
+        split.setStretchFactor(0, 2)
+        split.setStretchFactor(1, 5)
+        split.setSizes([330, 900])
+        layout.addWidget(split, 1)
+        self.library_page = page
+        self.main_tabs.addTab(page, "Library")
+        self._library_selected_id = None
+        self._library_portrait_request_id = None
+
+    def refresh_library(self):
+        if not hasattr(self, "library_list"):
+            return
+        query = self.library_search.text() if hasattr(self, "library_search") else ""
+        rows = self.db.list(query)
+        self.library_count.setText(f"{len(rows)} creatures")
+        previous_id = self._library_selected_id
+        self.library_list.blockSignals(True)
+        self.library_list.clear()
+        selected_row = -1
+        for index, row in enumerate(rows):
+            name = row["name"] or "Unnamed"
+            level = row["level"] or "?"
+            item = QListWidgetItem(f"{row['species']}  ·  {name}
+LEVEL {level}  ·  {row['sex']}")
+            item.setData(Qt.UserRole, row["id"])
+            self.library_list.addItem(item)
+            if row["id"] == previous_id:
+                selected_row = index
+        if rows and selected_row < 0:
+            selected_row = 0
+        if selected_row >= 0:
+            self.library_list.setCurrentRow(selected_row)
+        self.library_list.blockSignals(False)
+        if selected_row >= 0:
+            self.show_library_selection(self.library_list.currentItem(), None)
+        else:
+            self._library_selected_id = None
+            self.library_portrait.clear()
+            self.library_portrait.setText("Your library is empty")
+            self.library_title.setText("No creatures imported")
+            self.library_subtitle.setText("Use Paste export, Import files or Import folder to add creatures.")
+            self.library_meta.setText("")
+            self.library_open_button.setEnabled(False)
+
+    def show_library_selection(self, current, previous=None):
+        if current is None:
+            return
+        creature_id = current.data(Qt.UserRole)
+        data = self.db.get(creature_id)
+        if not data:
+            return
+        self._library_selected_id = creature_id
+        self.library_title.setText(f"{data['species']}  ·  {data['name'] or 'Unnamed'}")
+        self.library_subtitle.setText(f"LEVEL {data['level'] or '?'}  ·  {data['sex']}  ·  ID {data['identity']}")
+        self.library_meta.setText(
+            f"Imprint {((data['imprint'] or 0) * 100):.0f}%    ·    "
+            f"Mutations {data['mutations_male'] + data['mutations_female']}    ·    "
+            f"Imported {data['imported_at'][:10]}"
+        )
+        self.library_open_button.setEnabled(True)
+        payload = json.loads(data["payload_json"])
+        colors = json.loads(data["colors_json"])
+        self._library_portrait_request_id = creature_id
+        self.library_portrait.setPixmap(QPixmap())
+        self.library_portrait.setText("Loading creature artwork…")
+        worker = PortraitWorker(creature_id, payload.get("species_tag", ""), data["species"],
+                                payload.get("species_path", ""), colors, self)
+        self._portrait_workers.append(worker)
+        worker.completed.connect(self.apply_library_portrait_result)
+        worker.finished.connect(lambda w=worker: self._cleanup_portrait_worker(w))
+        worker.start()
+
+    def apply_library_portrait_result(self, creature_id, image_bytes, message):
+        if creature_id != self._library_portrait_request_id:
+            return
+        if image_bytes:
+            pixmap = QPixmap()
+            if pixmap.loadFromData(image_bytes, "PNG"):
+                self.library_portrait.setPixmap(pixmap.scaled(
+                    self.library_portrait.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+                ))
+                self.library_portrait.setText("")
+                return
+        self.library_portrait.setPixmap(QPixmap())
+        self.library_portrait.setText(message or "Creature artwork unavailable")
+
+    def open_library_details(self):
+        if self._library_selected_id is None:
+            return
+        self.show_creature(self.db.get(self._library_selected_id))
+        self.main_tabs.setCurrentWidget(self.main_tabs.widget(0))
 
     def button(self, text, callback):
         button = QPushButton(text)
@@ -390,9 +552,9 @@ class MainWindow(QMainWindow):
             self.status.setText("Auto-import active" if auto.isChecked() else "Auto-import disabled")
 
     def refresh(self, select_id=None):
-        rows = self.db.list(self.search.text() if hasattr(self, "search") else "")
+        rows = self.db.list(self.search.text() if hasattr(self, "search") else "")[:15]
         self.table.setRowCount(len(rows))
-        self.count_label.setText(f"{len(rows)} creatures")
+        self.count_label.setText(f"{len(rows)} latest exports")
         for r, row in enumerate(rows):
             values = [row["species"], row["name"] or "—", row["level"] or "—", row["sex"], f'{row["imprint"]*100:.0f}%' if row["imprint"] is not None else "—", str(row["mutations_male"] + row["mutations_female"])]
             for c, value in enumerate(values):
@@ -403,6 +565,7 @@ class MainWindow(QMainWindow):
                 self.table.selectRow(r)
         if not rows or (not select_id and not self.table.selectionModel().selectedRows()):
             self.clear_detail()
+        self.refresh_library()
 
     def clear_detail(self):
         self._portrait_request_id = None
@@ -445,7 +608,9 @@ class MainWindow(QMainWindow):
         if not selected:
             return
         row = self.table.item(selected[0].row(), 0)
-        data = self.db.get(row.data(Qt.UserRole))
+        self.show_creature(self.db.get(row.data(Qt.UserRole)))
+
+    def show_creature(self, data):
         if not data:
             return
         payload = json.loads(data["payload_json"])
@@ -565,6 +730,7 @@ class MainWindow(QMainWindow):
         ancestry = json.loads(data["ancestry_json"])
         self.ancestry_text.setPlainText(json.dumps(ancestry, indent=2, ensure_ascii=False) or "No ancestry values were included in this export.")
         self.raw_text.setPlainText(payload.get("raw_text", "Raw export unavailable."))
+
 
 def main():
     app = QApplication(sys.argv)
