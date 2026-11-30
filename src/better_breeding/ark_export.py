@@ -1,8 +1,10 @@
 """Parser for ARK Export Dino INI files."""
 from __future__ import annotations
 import configparser
+import json
 import re
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,15 @@ def number(value):
 def boolean(value):
     return None if value is None else value.strip().lower() in {"true", "1", "yes"}
 
+@lru_cache(maxsize=1)
+def _ark_color_definitions():
+    path = Path(__file__).with_name("ark_colors_asa.json")
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("colors", [])
+    except (OSError, ValueError):
+        return []
+
+
 def parse_color(value):
     match = COLOR_RE.search(value)
     if not match:
@@ -28,7 +39,22 @@ def parse_color(value):
     alpha = max(0.0, min(1.0, raw[3]))
     rgba = [*srgb, alpha]
     rgb = [round(c * 255) for c in srgb]
-    return {"rgba": rgba, "linear_rgba": raw, "hex": "#{:02X}{:02X}{:02X}".format(*rgb), "alpha": alpha}
+    definitions = _ark_color_definitions()
+    nearest = min(
+        definitions,
+        key=lambda item: sum((linear[i] - float(item["linear_rgba"][i])) ** 2 for i in range(3)),
+        default=None,
+    )
+    result = {"rgba": rgba, "linear_rgba": raw, "hex": "#{:02X}{:02X}{:02X}".format(*rgb), "alpha": alpha}
+    if nearest:
+        distance = sum((linear[i] - float(nearest["linear_rgba"][i])) ** 2 for i in range(3)) ** 0.5
+        result.update({
+            "ark_color_id": int(nearest["id"]),
+            "ark_color_name": nearest["name"],
+            "ark_color_distance": distance,
+            "ark_color_exact": distance <= 0.00001,
+        })
+    return result
 
 @dataclass
 class CreatureExport:
