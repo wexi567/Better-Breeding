@@ -283,6 +283,63 @@ def test_percentage_stat_conversion_does_not_change_fortitude():
     assert _stat_value(dino, 10) == 0.0
 
 
+
+REAL_REX_262 = """[Dino Data]
+DinoID1=373477418
+DinoID2=395597215
+DinoClass=/Game/PrimalEarth/Dinos/Rex/Rex_Character_BP.Rex_Character_BP_C
+DinoNameTag=Rex
+bIsFemale=False
+bNeutered=False
+TamerString=GTX 1050 4GB enjoyers
+TamedName=
+ImprinterName=Humano
+RandomMutationsMale=0
+RandomMutationsFemale=0
+BabyAge=1
+CharacterLevel=262
+DinoImprintingQuality=1
+[Max Character Status Values]
+Health=44122.0234
+Stamina=1428
+Torpidity=23957.3008
+Oxygen=570
+Food=14400.001
+Water=120.000008
+Temperature=0
+Weight=1008.00006
+Melee Damage=4.44532728
+Movement Speed=0
+Fortitude=0
+Crafting Skill=0
+[Dino Ancestry]
+DinoAncestorsCount=0
+DinoAncestorsMale=0
+"""
+
+def test_real_rex_262_recovers_unique_allocation_and_does_not_assign_wild_speed():
+    dino = parse_export(REAL_REX_262, "rex-262.ini")
+    assert dino.stat_point_pool == 198
+    assert dino.stat_point_status == "exact"
+    assert dino.stat_points == {
+        "Health": 47,
+        "Stamina": 24,
+        "Oxygen": 28,
+        "Food": 30,
+        "Weight": 34,
+        "Melee Damage": 35,
+        "Movement Speed": 0,
+    }
+    assert dino.domestic_points == {
+        "Health": 41,
+        "Stamina": 0,
+        "Oxygen": 0,
+        "Food": 0,
+        "Weight": 0,
+        "Melee Damage": 22,
+        "Movement Speed": 0,
+    }
+
 def test_species_image_lookup_falls_back_to_exact_plain_pair():
     names = ["Direwolf.png", "Direwolf_m.png", "Direwolf_ASA.png", "Direwolf_ASA_m.png"]
     assert choose_image_name(names, "Direwolf", "Direwolf", "/Game/Dinos/Direwolf_Character_BP.Direwolf_Character_BP_C") == "Direwolf_ASA.png"
