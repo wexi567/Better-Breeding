@@ -5,6 +5,7 @@ using ARKBreedingStats.importExported;
 using ARKBreedingStats.miscClasses;
 using ARKBreedingStats.values;
 using ARKBreedingStats.species;
+using ARKBreedingStats.mods;
 
 static void WriteError(string message)
 {
@@ -27,7 +28,11 @@ try
     }
 
     Ark.SetUndefinedColorId(true);
-    var values = Values.V.LoadValues(true, out var loadError, out var loadTitle);
+    var values = Values.V;
+    var modsManifest = ModsManifest.TryLoadModManifestFile().GetAwaiter().GetResult();
+    modsManifest.Initialize();
+    values.SetModsManifest(modsManifest);
+    values = values.LoadValues(true, out var loadError, out var loadTitle);
     if (!string.IsNullOrWhiteSpace(loadError))
         throw new InvalidOperationException((loadTitle ?? "ASB values") + ": " + loadError);
 
