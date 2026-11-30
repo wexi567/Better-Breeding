@@ -1,0 +1,2276 @@
+{
+  "source": "ARK Smart Breeding ASA values, MIT license",
+  "source_url": "https://github.com/cadon/ARKStatsExtractor",
+  "colors": [
+    {
+      "id": 1,
+      "name": "Red",
+      "linear_rgba": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Blue",
+      "linear_rgba": [
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Green",
+      "linear_rgba": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Yellow",
+      "linear_rgba": [
+        1,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Cyan",
+      "linear_rgba": [
+        0,
+        1,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Magenta",
+      "linear_rgba": [
+        1,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Light Green",
+      "linear_rgba": [
+        0.5325,
+        1,
+        0.5,
+        0
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Light Grey",
+      "linear_rgba": [
+        0.581026,
+        0.6,
+        0.59417,
+        0
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Light Brown",
+      "linear_rgba": [
+        0.19,
+        0.137402,
+        0.0988,
+        0
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Light Orange",
+      "linear_rgba": [
+        1,
+        0.462179,
+        0.15,
+        0
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Light Yellow",
+      "linear_rgba": [
+        1,
+        0.951947,
+        0.26,
+        0
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Light Red",
+      "linear_rgba": [
+        1,
+        0.180907,
+        0.15,
+        0
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Dark Grey",
+      "linear_rgba": [
+        0.2,
+        0.2,
+        0.2,
+        0
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Black",
+      "linear_rgba": [
+        0.04,
+        0.04,
+        0.04,
+        0
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Brown",
+      "linear_rgba": [
+        0.1,
+        0.038777,
+        0.019477,
+        0
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Dark Green",
+      "linear_rgba": [
+        0.012339,
+        0.065,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Dark Red",
+      "linear_rgba": [
+        0.225,
+        0.011337,
+        0.005625,
+        0
+      ]
+    },
+    {
+      "id": 18,
+      "name": "White",
+      "linear_rgba": [
+        1,
+        1,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Dino Light Red",
+      "linear_rgba": [
+        1,
+        0.4,
+        0.4,
+        0
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Dino Dark Red",
+      "linear_rgba": [
+        0.1,
+        0.02,
+        0.02,
+        0
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Dino Light Orange",
+      "linear_rgba": [
+        1,
+        0.475,
+        0.3,
+        0
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Dino Dark Orange",
+      "linear_rgba": [
+        0.25,
+        0.084211,
+        0.025,
+        0
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Dino Light Yellow",
+      "linear_rgba": [
+        0.6,
+        0.6,
+        0.36,
+        0
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Dino Dark Yellow",
+      "linear_rgba": [
+        0.3,
+        0.3,
+        0.15,
+        0
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Dino Light Green",
+      "linear_rgba": [
+        0.75,
+        1,
+        0.75,
+        0
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Dino Medium Green",
+      "linear_rgba": [
+        0.195,
+        0.3,
+        0.195,
+        0
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Dino Dark Green",
+      "linear_rgba": [
+        0.0125,
+        0.05,
+        0.0125,
+        0
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Dino Light Blue",
+      "linear_rgba": [
+        0.7,
+        0.749999,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Dino Dark Blue",
+      "linear_rgba": [
+        0.0375,
+        0.052084,
+        0.125,
+        0
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Dino Light Purple",
+      "linear_rgba": [
+        0.78,
+        0.7,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Dino Dark Purple",
+      "linear_rgba": [
+        0.048667,
+        0.03,
+        0.1,
+        0
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Dino Light Brown",
+      "linear_rgba": [
+        1,
+        0.75,
+        0.5,
+        0
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Dino Medium Brown",
+      "linear_rgba": [
+        0.3,
+        0.24,
+        0.18,
+        0
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Dino Dark Brown",
+      "linear_rgba": [
+        0.1,
+        0.075,
+        0.05,
+        0
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Dino Darker Grey",
+      "linear_rgba": [
+        0.1,
+        0.1,
+        0.1,
+        0
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Dino Albino",
+      "linear_rgba": [
+        1.75,
+        1.75,
+        1.75,
+        0
+      ]
+    },
+    {
+      "id": 37,
+      "name": "BigFoot0",
+      "linear_rgba": [
+        0.48,
+        0.310437,
+        0.231047,
+        1
+      ]
+    },
+    {
+      "id": 38,
+      "name": "BigFoot4",
+      "linear_rgba": [
+        0.825,
+        0.70492,
+        0.66825,
+        1
+      ]
+    },
+    {
+      "id": 39,
+      "name": "BigFoot5",
+      "linear_rgba": [
+        0.635,
+        0.393327,
+        0.301625,
+        1
+      ]
+    },
+    {
+      "id": 40,
+      "name": "WolfFur",
+      "linear_rgba": [
+        0.555,
+        0.459457,
+        0.352425,
+        1
+      ]
+    },
+    {
+      "id": 41,
+      "name": "DarkWolfFur",
+      "linear_rgba": [
+        0.25,
+        0.185219,
+        0.13375,
+        1
+      ]
+    },
+    {
+      "id": 42,
+      "name": "DragonBase0",
+      "linear_rgba": [
+        0.36,
+        0.133418,
+        0.06749,
+        0
+      ]
+    },
+    {
+      "id": 43,
+      "name": "DragonBase1",
+      "linear_rgba": [
+        0.605,
+        0.193228,
+        0.09075,
+        0
+      ]
+    },
+    {
+      "id": 44,
+      "name": "DragonFire",
+      "linear_rgba": [
+        0.51,
+        0.077267,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 45,
+      "name": "DragonGreen0",
+      "linear_rgba": [
+        0.1927,
+        0.235,
+        0.1504,
+        0
+      ]
+    },
+    {
+      "id": 46,
+      "name": "DragonGreen1",
+      "linear_rgba": [
+        0.285735,
+        0.34,
+        0.192384,
+        0
+      ]
+    },
+    {
+      "id": 47,
+      "name": "DragonGreen2",
+      "linear_rgba": [
+        0.385,
+        0.375473,
+        0.263252,
+        0
+      ]
+    },
+    {
+      "id": 48,
+      "name": "DragonGreen3",
+      "linear_rgba": [
+        0.1768,
+        0.296233,
+        0.34,
+        0
+      ]
+    },
+    {
+      "id": 49,
+      "name": "WyvernPurple0",
+      "linear_rgba": [
+        0.190928,
+        0.175266,
+        0.31,
+        1
+      ]
+    },
+    {
+      "id": 50,
+      "name": "WyvernPurple1",
+      "linear_rgba": [
+        0.441761,
+        0.36915,
+        0.535,
+        0
+      ]
+    },
+    {
+      "id": 51,
+      "name": "WyvernBlue0",
+      "linear_rgba": [
+        0.12245,
+        0.223903,
+        0.395,
+        0
+      ]
+    },
+    {
+      "id": 52,
+      "name": "WyvernBlue1",
+      "linear_rgba": [
+        0.063,
+        0.106552,
+        0.18,
+        0
+      ]
+    },
+    {
+      "id": 53,
+      "name": "Dino Medium Blue",
+      "linear_rgba": [
+        0.1155,
+        0.379603,
+        0.825,
+        0
+      ]
+    },
+    {
+      "id": 54,
+      "name": "Dino Deep Blue",
+      "linear_rgba": [
+        0.056525,
+        0.138854,
+        0.665,
+        0
+      ]
+    },
+    {
+      "id": 55,
+      "name": "NearWhite",
+      "linear_rgba": [
+        0.85,
+        0.85,
+        0.85,
+        0
+      ]
+    },
+    {
+      "id": 56,
+      "name": "NearBlack",
+      "linear_rgba": [
+        0.08,
+        0.08,
+        0.08,
+        0
+      ]
+    },
+    {
+      "id": 57,
+      "name": "DarkTurquoise",
+      "linear_rgba": [
+        0.005605,
+        0.056128,
+        0.057805,
+        0
+      ]
+    },
+    {
+      "id": 58,
+      "name": "MediumTurquoise",
+      "linear_rgba": [
+        0,
+        0.165132,
+        0.116971,
+        0
+      ]
+    },
+    {
+      "id": 59,
+      "name": "Turquoise",
+      "linear_rgba": [
+        0,
+        0.564712,
+        0.412543,
+        0
+      ]
+    },
+    {
+      "id": 60,
+      "name": "GreenSlate",
+      "linear_rgba": [
+        0.048172,
+        0.099899,
+        0.07036,
+        0
+      ]
+    },
+    {
+      "id": 61,
+      "name": "Sage",
+      "linear_rgba": [
+        0.045186,
+        0.076185,
+        0.048172,
+        0
+      ]
+    },
+    {
+      "id": 62,
+      "name": "DarkWarmGray",
+      "linear_rgba": [
+        0.040915,
+        0.036889,
+        0.035601,
+        0
+      ]
+    },
+    {
+      "id": 63,
+      "name": "MediumWarmGray",
+      "linear_rgba": [
+        0.097587,
+        0.088656,
+        0.0865,
+        0
+      ]
+    },
+    {
+      "id": 64,
+      "name": "LightWarmGray",
+      "linear_rgba": [
+        0.332452,
+        0.291771,
+        0.283149,
+        0
+      ]
+    },
+    {
+      "id": 65,
+      "name": "DarkCement",
+      "linear_rgba": [
+        0.082283,
+        0.104616,
+        0.093059,
+        0
+      ]
+    },
+    {
+      "id": 66,
+      "name": "LightCement",
+      "linear_rgba": [
+        0.258183,
+        0.361307,
+        0.309469,
+        0
+      ]
+    },
+    {
+      "id": 67,
+      "name": "LightPink",
+      "linear_rgba": [
+        0.806952,
+        0.439657,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 68,
+      "name": "DeepPink",
+      "linear_rgba": [
+        1,
+        0.002732,
+        0.327778,
+        0
+      ]
+    },
+    {
+      "id": 69,
+      "name": "DarkViolet",
+      "linear_rgba": [
+        0.174647,
+        0,
+        0.059511,
+        0
+      ]
+    },
+    {
+      "id": 70,
+      "name": "DarkMagenta",
+      "linear_rgba": [
+        0.47932,
+        0,
+        0.051269,
+        0
+      ]
+    },
+    {
+      "id": 71,
+      "name": "BurntSienna",
+      "linear_rgba": [
+        0.212231,
+        0.029557,
+        0.009134,
+        0
+      ]
+    },
+    {
+      "id": 72,
+      "name": "MediumAutumn",
+      "linear_rgba": [
+        0.401978,
+        0.026241,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 73,
+      "name": "Vermillion",
+      "linear_rgba": [
+        0.863157,
+        0.027321,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 74,
+      "name": "Coral",
+      "linear_rgba": [
+        1,
+        0.097587,
+        0.030713,
+        0
+      ]
+    },
+    {
+      "id": 75,
+      "name": "Orange",
+      "linear_rgba": [
+        1,
+        0.215861,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 76,
+      "name": "Peach",
+      "linear_rgba": [
+        1,
+        0.391573,
+        0.039546,
+        0
+      ]
+    },
+    {
+      "id": 77,
+      "name": "LightAutumn",
+      "linear_rgba": [
+        0.428691,
+        0.165132,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 78,
+      "name": "Mustard",
+      "linear_rgba": [
+        0.300544,
+        0.300544,
+        0.016807,
+        0
+      ]
+    },
+    {
+      "id": 79,
+      "name": "ActualBlack",
+      "linear_rgba": [
+        0.005,
+        0.005,
+        0.005,
+        0
+      ]
+    },
+    {
+      "id": 80,
+      "name": "MidnightBlue",
+      "linear_rgba": [
+        0.006049,
+        0.008568,
+        0.033105,
+        0
+      ]
+    },
+    {
+      "id": 81,
+      "name": "DarkBlue",
+      "linear_rgba": [
+        0.004391,
+        0.020289,
+        0.038204,
+        0
+      ]
+    },
+    {
+      "id": 82,
+      "name": "BlackSands",
+      "linear_rgba": [
+        0.026241,
+        0.014444,
+        0.027321,
+        0
+      ]
+    },
+    {
+      "id": 83,
+      "name": "LemonLime",
+      "linear_rgba": [
+        0.396755,
+        1,
+        0.05448,
+        0
+      ]
+    },
+    {
+      "id": 84,
+      "name": "Mint",
+      "linear_rgba": [
+        0.035601,
+        0.814847,
+        0.238398,
+        0
+      ]
+    },
+    {
+      "id": 85,
+      "name": "Jade",
+      "linear_rgba": [
+        0,
+        0.250158,
+        0.048172,
+        0
+      ]
+    },
+    {
+      "id": 86,
+      "name": "PineGreen",
+      "linear_rgba": [
+        0.002125,
+        0.088656,
+        0.023153,
+        0
+      ]
+    },
+    {
+      "id": 87,
+      "name": "SpruceGreen",
+      "linear_rgba": [
+        0,
+        0.104616,
+        0.056128,
+        0
+      ]
+    },
+    {
+      "id": 88,
+      "name": "LeafGreen",
+      "linear_rgba": [
+        0.104616,
+        0.313989,
+        0.014444,
+        0
+      ]
+    },
+    {
+      "id": 89,
+      "name": "DarkLavender",
+      "linear_rgba": [
+        0.111932,
+        0.016807,
+        0.114435,
+        0
+      ]
+    },
+    {
+      "id": 90,
+      "name": "MediumLavender",
+      "linear_rgba": [
+        0.238398,
+        0.031896,
+        0.246201,
+        0
+      ]
+    },
+    {
+      "id": 91,
+      "name": "Lavender",
+      "linear_rgba": [
+        0.514918,
+        0.187821,
+        0.520996,
+        0
+      ]
+    },
+    {
+      "id": 92,
+      "name": "DarkTeal",
+      "linear_rgba": [
+        0.001821,
+        0.048172,
+        0.066626,
+        0
+      ]
+    },
+    {
+      "id": 93,
+      "name": "MediumTeal",
+      "linear_rgba": [
+        0.002428,
+        0.088656,
+        0.124772,
+        0
+      ]
+    },
+    {
+      "id": 94,
+      "name": "Teal",
+      "linear_rgba": [
+        0.003677,
+        0.234551,
+        0.337164,
+        0
+      ]
+    },
+    {
+      "id": 95,
+      "name": "PowderBlue",
+      "linear_rgba": [
+        0.226966,
+        0.391573,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 96,
+      "name": "Glacial",
+      "linear_rgba": [
+        0.417885,
+        0.822786,
+        1,
+        0
+      ]
+    },
+    {
+      "id": 97,
+      "name": "Cammo",
+      "linear_rgba": [
+        0.078187,
+        0.08022,
+        0.005605,
+        0
+      ]
+    },
+    {
+      "id": 98,
+      "name": "DryMoss",
+      "linear_rgba": [
+        0.184475,
+        0.158961,
+        0.046665,
+        0
+      ]
+    },
+    {
+      "id": 99,
+      "name": "Custard",
+      "linear_rgba": [
+        0.533276,
+        0.514918,
+        0.111932,
+        0
+      ]
+    },
+    {
+      "id": 100,
+      "name": "Cream",
+      "linear_rgba": [
+        0.904661,
+        1,
+        0.533276,
+        0
+      ]
+    },
+    {
+      "id": 128,
+      "name": "Burn Coloring",
+      "linear_rgba": [
+        0.033105,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 129,
+      "name": "Scab Coloring",
+      "linear_rgba": [
+        0.132868,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 130,
+      "name": "Gore Coloring",
+      "linear_rgba": [
+        0.450786,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 131,
+      "name": "Red Coloring",
+      "linear_rgba": [
+        1,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 132,
+      "name": "Tulip Coloring",
+      "linear_rgba": [
+        1,
+        0.171441,
+        0.171441,
+        1
+      ]
+    },
+    {
+      "id": 133,
+      "name": "Salmon Coloring",
+      "linear_rgba": [
+        1,
+        0.520996,
+        0.520996,
+        1
+      ]
+    },
+    {
+      "id": 134,
+      "name": "Incense Coloring",
+      "linear_rgba": [
+        0.693872,
+        0.266356,
+        0.266356,
+        1
+      ]
+    },
+    {
+      "id": 135,
+      "name": "Edocha Coloring",
+      "linear_rgba": [
+        0.381326,
+        0.0865,
+        0.0865,
+        1
+      ]
+    },
+    {
+      "id": 136,
+      "name": "Bronze Coloring",
+      "linear_rgba": [
+        0.033105,
+        0.009721,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 137,
+      "name": "Terracotta Coloring",
+      "linear_rgba": [
+        0.132868,
+        0.033105,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 138,
+      "name": "Windsor Coloring",
+      "linear_rgba": [
+        0.450786,
+        0.099899,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 139,
+      "name": "Orange Coloring",
+      "linear_rgba": [
+        1,
+        0.212231,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 140,
+      "name": "Cantaloupe Coloring",
+      "linear_rgba": [
+        1,
+        0.48515,
+        0.171441,
+        1
+      ]
+    },
+    {
+      "id": 141,
+      "name": "Peach Coloring",
+      "linear_rgba": [
+        1,
+        0.737911,
+        0.520996,
+        1
+      ]
+    },
+    {
+      "id": 142,
+      "name": "Latte Coloring",
+      "linear_rgba": [
+        0.693872,
+        0.450786,
+        0.266356,
+        1
+      ]
+    },
+    {
+      "id": 143,
+      "name": "Dirt Coloring",
+      "linear_rgba": [
+        0.381326,
+        0.201556,
+        0.0865,
+        1
+      ]
+    },
+    {
+      "id": 144,
+      "name": "Drab Coloring",
+      "linear_rgba": [
+        0.033105,
+        0.033105,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 145,
+      "name": "Olive Coloring",
+      "linear_rgba": [
+        0.132868,
+        0.132868,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 146,
+      "name": "Citron Coloring",
+      "linear_rgba": [
+        0.445201,
+        0.450786,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 147,
+      "name": "Yellow Coloring",
+      "linear_rgba": [
+        1,
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 148,
+      "name": "Canary Coloring",
+      "linear_rgba": [
+        1,
+        1,
+        0.171441,
+        1
+      ]
+    },
+    {
+      "id": 149,
+      "name": "Buttermilk Coloring",
+      "linear_rgba": [
+        1,
+        1,
+        0.520996,
+        1
+      ]
+    },
+    {
+      "id": 150,
+      "name": "Khaki Coloring",
+      "linear_rgba": [
+        0.693872,
+        0.693872,
+        0.266356,
+        1
+      ]
+    },
+    {
+      "id": 151,
+      "name": "Mold Coloring",
+      "linear_rgba": [
+        0.381326,
+        0.381326,
+        0.0865,
+        1
+      ]
+    },
+    {
+      "id": 152,
+      "name": "Swamp Coloring",
+      "linear_rgba": [
+        0.009721,
+        0.033105,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 153,
+      "name": "Avocado Coloring",
+      "linear_rgba": [
+        0.033105,
+        0.132868,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 154,
+      "name": "Orc Coloring",
+      "linear_rgba": [
+        0.099899,
+        0.450786,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 155,
+      "name": "Chartreuse Coloring",
+      "linear_rgba": [
+        0.215861,
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 156,
+      "name": "Menthol Coloring",
+      "linear_rgba": [
+        0.48515,
+        1,
+        0.171441,
+        1
+      ]
+    },
+    {
+      "id": 157,
+      "name": "Nyanza Coloring",
+      "linear_rgba": [
+        0.737911,
+        1,
+        0.520996,
+        1
+      ]
+    },
+    {
+      "id": 158,
+      "name": "Putrescence Coloring",
+      "linear_rgba": [
+        0.450786,
+        0.693872,
+        0.266356,
+        1
+      ]
+    },
+    {
+      "id": 159,
+      "name": "Filth Coloring",
+      "linear_rgba": [
+        0.201556,
+        0.381326,
+        0.0865,
+        1
+      ]
+    },
+    {
+      "id": 160,
+      "name": "Nori Coloring",
+      "linear_rgba": [
+        0,
+        0.033105,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 161,
+      "name": "Hunter Coloring",
+      "linear_rgba": [
+        0,
+        0.132868,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 162,
+      "name": "Emerald Coloring",
+      "linear_rgba": [
+        0,
+        0.450786,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 163,
+      "name": "Green Coloring",
+      "linear_rgba": [
+        0,
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 164,
+      "name": "Mint Coloring",
+      "linear_rgba": [
+        0.171441,
+        1,
+        0.171441,
+        1
+      ]
+    },
+    {
+      "id": 165,
+      "name": "Pistachio Coloring",
+      "linear_rgba": [
+        0.520996,
+        1,
+        0.520996,
+        1
+      ]
+    },
+    {
+      "id": 166,
+      "name": "Celadon Coloring",
+      "linear_rgba": [
+        0.266356,
+        0.693872,
+        0.266356,
+        1
+      ]
+    },
+    {
+      "id": 167,
+      "name": "Chateau Coloring",
+      "linear_rgba": [
+        0.0865,
+        0.381326,
+        0.0865,
+        1
+      ]
+    },
+    {
+      "id": 168,
+      "name": "Jungle Coloring",
+      "linear_rgba": [
+        0,
+        0.033105,
+        0.01033,
+        1
+      ]
+    },
+    {
+      "id": 169,
+      "name": "Forest Coloring",
+      "linear_rgba": [
+        0,
+        0.132868,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 170,
+      "name": "Lagoon Coloring",
+      "linear_rgba": [
+        0,
+        0.450786,
+        0.099899,
+        1
+      ]
+    },
+    {
+      "id": 171,
+      "name": "Spring Coloring",
+      "linear_rgba": [
+        0,
+        1,
+        0.215861,
+        1
+      ]
+    },
+    {
+      "id": 172,
+      "name": "Aquamarine Coloring",
+      "linear_rgba": [
+        0.171441,
+        1,
+        0.48515,
+        1
+      ]
+    },
+    {
+      "id": 173,
+      "name": "Seafoam Coloring",
+      "linear_rgba": [
+        0.520996,
+        1,
+        0.737911,
+        1
+      ]
+    },
+    {
+      "id": 174,
+      "name": "Turquoise Coloring",
+      "linear_rgba": [
+        0.266356,
+        0.693872,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 175,
+      "name": "Shamrock Coloring",
+      "linear_rgba": [
+        0.0865,
+        0.381326,
+        0.201556,
+        1
+      ]
+    },
+    {
+      "id": 176,
+      "name": "Mariana Coloring",
+      "linear_rgba": [
+        0,
+        0.033105,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 177,
+      "name": "Skobeloff Coloring",
+      "linear_rgba": [
+        0,
+        0.132868,
+        0.132868,
+        1
+      ]
+    },
+    {
+      "id": 178,
+      "name": "Teal Coloring",
+      "linear_rgba": [
+        0,
+        0.450786,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 179,
+      "name": "Cyan Coloring",
+      "linear_rgba": [
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 180,
+      "name": "Electricity Coloring",
+      "linear_rgba": [
+        0.171441,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 181,
+      "name": "Celeste Coloring",
+      "linear_rgba": [
+        0.520996,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 182,
+      "name": "Crystal Coloring",
+      "linear_rgba": [
+        0.266356,
+        0.693872,
+        0.693872,
+        1
+      ]
+    },
+    {
+      "id": 183,
+      "name": "Ocean Coloring",
+      "linear_rgba": [
+        0.0865,
+        0.381326,
+        0.381326,
+        1
+      ]
+    },
+    {
+      "id": 184,
+      "name": "Cetecean Coloring",
+      "linear_rgba": [
+        0,
+        0.01033,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 185,
+      "name": "Prussian Coloring",
+      "linear_rgba": [
+        0,
+        0.033105,
+        0.132868,
+        1
+      ]
+    },
+    {
+      "id": 186,
+      "name": "Sapphire Coloring",
+      "linear_rgba": [
+        0,
+        0.099899,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 187,
+      "name": "Azure Coloring",
+      "linear_rgba": [
+        0,
+        0.212231,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 188,
+      "name": "Babyblue Coloring",
+      "linear_rgba": [
+        0.171441,
+        0.48515,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 189,
+      "name": "Cornflower Coloring",
+      "linear_rgba": [
+        0.520996,
+        0.737911,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 190,
+      "name": "Overcast Coloring",
+      "linear_rgba": [
+        0.262251,
+        0.445201,
+        0.693872,
+        1
+      ]
+    },
+    {
+      "id": 191,
+      "name": "Moonstone Coloring",
+      "linear_rgba": [
+        0.0865,
+        0.201556,
+        0.381326,
+        1
+      ]
+    },
+    {
+      "id": 192,
+      "name": "Midnight Coloring",
+      "linear_rgba": [
+        0,
+        0,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 193,
+      "name": "Navy Coloring",
+      "linear_rgba": [
+        0,
+        0,
+        0.132868,
+        1
+      ]
+    },
+    {
+      "id": 194,
+      "name": "Cobalt Coloring",
+      "linear_rgba": [
+        0,
+        0,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 195,
+      "name": "Blue Coloring",
+      "linear_rgba": [
+        0,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 196,
+      "name": "Denim Coloring",
+      "linear_rgba": [
+        0.171441,
+        0.171441,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 197,
+      "name": "Ice Coloring",
+      "linear_rgba": [
+        0.520996,
+        0.520996,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 198,
+      "name": "Frost Coloring",
+      "linear_rgba": [
+        0.262251,
+        0.262251,
+        0.693872,
+        1
+      ]
+    },
+    {
+      "id": 199,
+      "name": "Deepfreeze Coloring",
+      "linear_rgba": [
+        0.0865,
+        0.0865,
+        0.381326,
+        1
+      ]
+    },
+    {
+      "id": 200,
+      "name": "Twilight Coloring",
+      "linear_rgba": [
+        0.009721,
+        0,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 201,
+      "name": "Eminence Coloring",
+      "linear_rgba": [
+        0.033105,
+        0,
+        0.132868,
+        1
+      ]
+    },
+    {
+      "id": 202,
+      "name": "Indigo Coloring",
+      "linear_rgba": [
+        0.099899,
+        0,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 203,
+      "name": "Violet Coloring",
+      "linear_rgba": [
+        0.215861,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 204,
+      "name": "Lilac Coloring",
+      "linear_rgba": [
+        0.48515,
+        0.171441,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 205,
+      "name": "Lavender Coloring",
+      "linear_rgba": [
+        0.737911,
+        0.520996,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 206,
+      "name": "Mauve Coloring",
+      "linear_rgba": [
+        0.450786,
+        0.266356,
+        0.693872,
+        1
+      ]
+    },
+    {
+      "id": 207,
+      "name": "Royalty Coloring",
+      "linear_rgba": [
+        0.201556,
+        0.0865,
+        0.381326,
+        1
+      ]
+    },
+    {
+      "id": 208,
+      "name": "Eggplant Coloring",
+      "linear_rgba": [
+        0.033105,
+        0,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 209,
+      "name": "Plum Coloring",
+      "linear_rgba": [
+        0.132868,
+        0,
+        0.132868,
+        1
+      ]
+    },
+    {
+      "id": 210,
+      "name": "Purple Coloring",
+      "linear_rgba": [
+        0.445201,
+        0,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 211,
+      "name": "Magenta Coloring",
+      "linear_rgba": [
+        1,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 212,
+      "name": "Pink Coloring",
+      "linear_rgba": [
+        1,
+        0.171441,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 213,
+      "name": "Cottoncandy Coloring",
+      "linear_rgba": [
+        1,
+        0.520996,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 214,
+      "name": "Orchid Coloring",
+      "linear_rgba": [
+        0.693872,
+        0.266356,
+        0.693872,
+        1
+      ]
+    },
+    {
+      "id": 215,
+      "name": "Bruise Coloring",
+      "linear_rgba": [
+        0.381326,
+        0.0865,
+        0.381326,
+        1
+      ]
+    },
+    {
+      "id": 216,
+      "name": "Raisin Coloring",
+      "linear_rgba": [
+        0.033105,
+        0,
+        0.009721,
+        1
+      ]
+    },
+    {
+      "id": 217,
+      "name": "Tyrian Coloring",
+      "linear_rgba": [
+        0.132868,
+        0,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 218,
+      "name": "Lust Coloring",
+      "linear_rgba": [
+        0.450786,
+        0,
+        0.099899,
+        1
+      ]
+    },
+    {
+      "id": 219,
+      "name": "Fuschia Coloring",
+      "linear_rgba": [
+        1,
+        0,
+        0.212231,
+        1
+      ]
+    },
+    {
+      "id": 220,
+      "name": "Flamingo Coloring",
+      "linear_rgba": [
+        1,
+        0.171441,
+        0.48515,
+        1
+      ]
+    },
+    {
+      "id": 221,
+      "name": "Valentine Coloring",
+      "linear_rgba": [
+        1,
+        0.520996,
+        0.737911,
+        1
+      ]
+    },
+    {
+      "id": 222,
+      "name": "Kobi Coloring",
+      "linear_rgba": [
+        0.693872,
+        0.266356,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 223,
+      "name": "Rouge Coloring",
+      "linear_rgba": [
+        0.381326,
+        0.0865,
+        0.201556,
+        1
+      ]
+    },
+    {
+      "id": 224,
+      "name": "Black Coloring",
+      "linear_rgba": [
+        0.01,
+        0.01,
+        0.01,
+        1
+      ]
+    },
+    {
+      "id": 225,
+      "name": "Shadow Coloring",
+      "linear_rgba": [
+        0.033105,
+        0.033105,
+        0.033105,
+        1
+      ]
+    },
+    {
+      "id": 226,
+      "name": "Charcoal Coloring",
+      "linear_rgba": [
+        0.074214,
+        0.074214,
+        0.074214,
+        1
+      ]
+    },
+    {
+      "id": 227,
+      "name": "Gunmetal Coloring",
+      "linear_rgba": [
+        0.132868,
+        0.132868,
+        0.132868,
+        1
+      ]
+    },
+    {
+      "id": 228,
+      "name": "Slate Coloring",
+      "linear_rgba": [
+        0.215861,
+        0.215861,
+        0.215861,
+        1
+      ]
+    },
+    {
+      "id": 229,
+      "name": "Steel Coloring",
+      "linear_rgba": [
+        0.318547,
+        0.318547,
+        0.318547,
+        1
+      ]
+    },
+    {
+      "id": 230,
+      "name": "Grey Coloring",
+      "linear_rgba": [
+        0.450786,
+        0.450786,
+        0.450786,
+        1
+      ]
+    },
+    {
+      "id": 231,
+      "name": "Silver Coloring",
+      "linear_rgba": [
+        0.603828,
+        0.603828,
+        0.603828,
+        1
+      ]
+    },
+    {
+      "id": 232,
+      "name": "Wisp Coloring",
+      "linear_rgba": [
+        0.791298,
+        0.791298,
+        0.791298,
+        1
+      ]
+    },
+    {
+      "id": 233,
+      "name": "White Coloring",
+      "linear_rgba": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 234,
+      "name": "Mud Coloring",
+      "linear_rgba": [
+        0.05098,
+        0.035294,
+        0.015686,
+        1
+      ]
+    },
+    {
+      "id": 235,
+      "name": "Bark Coloring",
+      "linear_rgba": [
+        0.099899,
+        0.06301,
+        0.017642,
+        1
+      ]
+    },
+    {
+      "id": 236,
+      "name": "Brown Coloring",
+      "linear_rgba": [
+        0.215861,
+        0.127438,
+        0.026241,
+        1
+      ]
+    },
+    {
+      "id": 237,
+      "name": "Leather Coloring",
+      "linear_rgba": [
+        0.318547,
+        0.223228,
+        0.046665,
+        1
+      ]
+    },
+    {
+      "id": 238,
+      "name": "Camel Coloring",
+      "linear_rgba": [
+        0.450786,
+        0.332452,
+        0.099899,
+        1
+      ]
+    },
+    {
+      "id": 239,
+      "name": "Tan Coloring",
+      "linear_rgba": [
+        0.603828,
+        0.445201,
+        0.132868,
+        1
+      ]
+    },
+    {
+      "id": 240,
+      "name": "Sand Coloring",
+      "linear_rgba": [
+        0.791298,
+        0.584079,
+        0.171441,
+        1
+      ]
+    },
+    {
+      "id": 241,
+      "name": "Parchment Coloring",
+      "linear_rgba": [
+        1,
+        0.863157,
+        0.520996,
+        1
+      ]
+    },
+    {
+      "id": 242,
+      "name": "Cream Coloring",
+      "linear_rgba": [
+        0.913099,
+        0.913099,
+        0.715694,
+        1
+      ]
+    },
+    {
+      "id": 243,
+      "name": "Brick Coloring",
+      "linear_rgba": [
+        0.318547,
+        0.056128,
+        0.019382,
+        1
+      ]
+    },
+    {
+      "id": 244,
+      "name": "Tangerine Coloring",
+      "linear_rgba": [
+        1,
+        0.371238,
+        0.017642,
+        1
+      ]
+    },
+    {
+      "id": 245,
+      "name": "Gold Coloring",
+      "linear_rgba": [
+        1,
+        0.527115,
+        0,
+        1
+      ]
+    },
+    {
+      "id": 246,
+      "name": "Mustard Coloring",
+      "linear_rgba": [
+        0.871367,
+        0.871367,
+        0.031896,
+        1
+      ]
+    },
+    {
+      "id": 247,
+      "name": "Craggy-Dew Coloring",
+      "linear_rgba": [
+        0.450786,
+        0.814847,
+        0.006049,
+        1
+      ]
+    },
+    {
+      "id": 248,
+      "name": "Grass Coloring",
+      "linear_rgba": [
+        0.015996,
+        0.171441,
+        0.029557,
+        1
+      ]
+    },
+    {
+      "id": 249,
+      "name": "Stream Coloring",
+      "linear_rgba": [
+        0.023153,
+        0.564712,
+        0.467784,
+        1
+      ]
+    },
+    {
+      "id": 250,
+      "name": "Marine Coloring",
+      "linear_rgba": [
+        0,
+        0.165132,
+        0.250158,
+        1
+      ]
+    },
+    {
+      "id": 251,
+      "name": "Haze Coloring",
+      "linear_rgba": [
+        0.0865,
+        0.097587,
+        0.168269,
+        1
+      ]
+    },
+    {
+      "id": 252,
+      "name": "Dusk Coloring",
+      "linear_rgba": [
+        0.274677,
+        0.076185,
+        0.376262,
+        1
+      ]
+    },
+    {
+      "id": 253,
+      "name": "Thistle Coloring",
+      "linear_rgba": [
+        0.791298,
+        0.545725,
+        0.723055,
+        1
+      ]
+    },
+    {
+      "id": 254,
+      "name": "Bubblegum Coloring",
+      "linear_rgba": [
+        1,
+        0.520996,
+        0.623961,
+        1
+      ]
+    }
+  ]
+}
