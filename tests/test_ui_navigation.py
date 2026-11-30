@@ -78,3 +78,17 @@ def test_application_library_ui_is_english_only():
     source = APP.read_text(encoding="utf-8")
     for polish in ("Wybierz dinozaura", "Pełny eksport", "Statystyka", "Dzikie", "Mutacje", "Życie", "Energia", "Tlen", "Jedzenie", "Waga", "Obrażenia", "Szybkość", "PODGLĄD", "KOLORY REGIONÓW", "Twoja biblioteka jest pusta", "Nie zaimportowano dinozaurów"):
         assert polish not in source
+
+
+def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.main_tabs.addTab(page, "Color Breeding")' in source
+    assert 'self.db.list()' in source
+    assert 'self.breeding_species_list.currentItemChanged.connect(self.show_color_breeding_species)' in source
+    assert 'get_active_color_regions(' in source
+    assert 'self._breeding_targets[region] = sorted(options)[index]' in source
+    assert 'rank_breeding_pairs(creatures, targets, 12)' in source
+    assert 'Creatures with unknown sex are not treated as breeding partners.' in source
+    assert 'mutations or other modifiers are included' in source
+    assert 'self.main_tabs.addTab(page, "Library")' in source
+    assert 'points_heading = QLabel' not in source

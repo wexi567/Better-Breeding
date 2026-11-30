@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.22 - Color Breeding
+- Added a species-folder Color Breeding workspace based on creatures already stored in the local library.
+- Select target colors independently for each active species region; available choices come only from colors found in that species library.
+- Rank male/female parent pairs by exact no-mutation inheritance odds (50/50 per region; independent region probabilities multiplied). Unknown-sex creatures are excluded from pair recommendations.
+- Added a secondary wild-stat inheritance preview using ASA 55/45 higher/lower inheritance rules.
+- Kept source exports and stored creature data unchanged; removed the redundant Statistics heading from the integrated Library detail panel.
+
+
 ## 0.1.21 - Centered Library preview and English UI
 - Moved the creature preview into the center column between the collection list and the stat table.
 - Replaced grouped color dots with six individual horizontal region swatches rendered by the same helper and styling as Overview.

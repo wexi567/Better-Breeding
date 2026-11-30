@@ -4,13 +4,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QPixmap, QFont
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QInputDialog)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
 from better_breeding.watcher import ExportWatcher
 from better_breeding.species_images import ensure_species_images
 from better_breeding.portraits import render_portrait
+from better_breeding.breeding import rank_breeding_pairs, stat_inheritance_preview
 
 DARK = """
 QWidget { background:#111318; color:#E7EAF0; font-family:'Segoe UI'; font-size:10pt; }
@@ -313,6 +314,7 @@ class MainWindow(QMainWindow):
         recent_layout.addWidget(split, 1)
         self.main_tabs.addTab(recent_page, "Last 15 Exports")
         self.build_library_tab()
+        self.build_color_breeding_tab()
         outer.addWidget(self.main_tabs, 1)
         footer = QHBoxLayout()
         footer.addWidget(QLabel("Local-only database  •  Updates via Better Breeding Launcher"))
@@ -382,9 +384,6 @@ class MainWindow(QMainWindow):
         stats_layout = QVBoxLayout(stats_panel)
         stats_layout.setContentsMargins(0, 0, 0, 0)
         stats_layout.setSpacing(5)
-        points_heading = QLabel("STATYSTYKI")
-        points_heading.setObjectName("LibrarySection")
-        stats_layout.addWidget(points_heading)
         self.library_points_table = QTableWidget(0, 4)
         self.library_points_table.setObjectName("LibraryStats")
         self.library_points_table.setHorizontalHeaderLabels(["Stat", "Wild", "Mutations", "Value"])
@@ -469,6 +468,343 @@ class MainWindow(QMainWindow):
         self.main_tabs.addTab(page, "Library")
         self._library_selected_id = None
         self._library_portrait_request_id = None
+
+    def build_color_breeding_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 14, 16, 14)
+        header = QHBoxLayout()
+        title = QLabel("COLOR BREEDING")
+        title.setObjectName("Heading")
+        header.addWidget(title)
+        header.addStretch()
+        self.breeding_count = QLabel("0 species")
+        self.breeding_count.setObjectName("Muted")
+        header.addWidget(self.breeding_count)
+        layout.addLayout(header)
+
+        split = QSplitter(Qt.Horizontal)
+        sidebar = QFrame()
+        sidebar.setObjectName("Panel")
+        side = QVBoxLayout(sidebar)
+        side.addWidget(QLabel("SPECIES FOLDERS"))
+        self.breeding_search = QLineEdit()
+        self.breeding_search.setPlaceholderText("Search species…")
+        self.breeding_search.textChanged.connect(self.refresh_color_breeding)
+        side.addWidget(self.breeding_search)
+        self.breeding_species_list = QListWidget()
+        self.breeding_species_list.currentItemChanged.connect(self.show_color_breeding_species)
+        side.addWidget(self.breeding_species_list, 1)
+        split.addWidget(sidebar)
+
+        content = QFrame()
+        content.setObjectName("LibraryHero")
+        right = QVBoxLayout(content)
+        right.setContentsMargins(16, 14, 16, 14)
+        species_header = QHBoxLayout()
+        self.breeding_species_title = QLabel("Select a species")
+        self.breeding_species_title.setObjectName("LibraryCreatureTitle")
+        species_header.addWidget(self.breeding_species_title)
+        species_header.addStretch()
+        self.breeding_available = QLabel("Choose a species to begin")
+        self.breeding_available.setObjectName("Muted")
+        species_header.addWidget(self.breeding_available)
+        right.addLayout(species_header)
+
+        body = QHBoxLayout()
+        left_visual = QVBoxLayout()
+        self.breeding_portrait = FitPixmapLabel("Species artwork will appear here")
+        self.breeding_portrait.setAlignment(Qt.AlignCenter)
+        self.breeding_portrait.setMinimumSize(250, 210)
+        self.breeding_portrait.setMaximumHeight(300)
+        self.breeding_portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:8px;color:#8995A6;")
+        left_visual.addWidget(self.breeding_portrait, 1)
+        left_visual.addWidget(QLabel("TARGET COLOR REGIONS  ·  CLICK A REGION TO SELECT ITS COLOR"))
+        self.breeding_region_grid = QGridLayout()
+        self.breeding_region_grid.setSpacing(7)
+        self.breeding_region_buttons = {}
+        for region in range(6):
+            button = QPushButton(f"Region {region}\nAny color")
+            button.setMinimumHeight(54)
+            button.clicked.connect(lambda checked=False, r=region: self.choose_breeding_color(r))
+            self.breeding_region_grid.addWidget(button, region // 3, region % 3)
+            self.breeding_region_buttons[region] = button
+        left_visual.addLayout(self.breeding_region_grid)
+        controls = QHBoxLayout()
+        reset = QPushButton("Clear targets")
+        reset.clicked.connect(self.clear_breeding_targets)
+        controls.addWidget(reset)
+        controls.addStretch()
+        self.breeding_target_summary = QLabel("No target colors selected")
+        self.breeding_target_summary.setObjectName("Muted")
+        controls.addWidget(self.breeding_target_summary)
+        left_visual.addLayout(controls)
+        body.addLayout(left_visual, 5)
+
+        right_results = QVBoxLayout()
+        right_results.addWidget(QLabel("BEST PARENT PAIRS"))
+        self.breeding_result_label = QLabel("Choose at least one target region to calculate inheritance odds.")
+        self.breeding_result_label.setObjectName("Muted")
+        self.breeding_result_label.setWordWrap(True)
+        right_results.addWidget(self.breeding_result_label)
+        self.breeding_pairs_table = QTableWidget(0, 4)
+        self.breeding_pairs_table.setHorizontalHeaderLabels(["Male", "Female", "Target match", "Overall chance"])
+        self.breeding_pairs_table.verticalHeader().setVisible(False)
+        self.breeding_pairs_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.breeding_pairs_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.breeding_pairs_table.setSelectionMode(QTableWidget.SingleSelection)
+        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.breeding_pairs_table.itemSelectionChanged.connect(self.show_breeding_pair_stats)
+        right_results.addWidget(self.breeding_pairs_table, 3)
+        right_results.addWidget(QLabel("ADDITIONAL STAT PREVIEW  ·  ASA WILD STAT INHERITANCE"))
+        self.breeding_stats_table = QTableWidget(0, 5)
+        self.breeding_stats_table.setHorizontalHeaderLabels(["Stat", "Male", "Female", "Higher value", "Chance"])
+        self.breeding_stats_table.verticalHeader().setVisible(False)
+        self.breeding_stats_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.breeding_stats_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for col in range(1, 5):
+            self.breeding_stats_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        right_results.addWidget(self.breeding_stats_table, 2)
+        body.addLayout(right_results, 6)
+        right.addLayout(body, 1)
+        split.addWidget(content)
+        split.setStretchFactor(0, 2)
+        split.setStretchFactor(1, 7)
+        split.setSizes([300, 930])
+        layout.addWidget(split, 1)
+        self._breeding_species = {}
+        self._breeding_targets = {}
+        self._breeding_pairs = []
+        self._breeding_portrait_request_id = 0
+        self._breeding_workers = []
+        self.main_tabs.addTab(page, "Color Breeding")
+        self.refresh_color_breeding()
+
+    def _breeding_payload(self, row):
+        try:
+            payload = json.loads(row.get("payload_json") or "{}")
+        except (TypeError, ValueError):
+            payload = {}
+        colors = payload.get("colors") or {}
+        if not colors and row.get("colors_json"):
+            try:
+                colors = json.loads(row["colors_json"])
+            except (TypeError, ValueError):
+                colors = {}
+        if payload.get("raw_text") and not colors:
+            colors = parse_color_regions(payload["raw_text"])
+        stats = payload.get("stat_points") or {}
+        mutations = payload.get("stat_mutations") or {}
+        if stats:
+            stats = {key: max(0, int(value or 0) - int(mutations.get(key, 0) or 0))
+                     for key, value in stats.items()}
+        elif payload.get("stat_point_ranges"):
+            stats = {key: (value.get("wild") or [0])[0] for key, value in payload["stat_point_ranges"].items()}
+        return {
+            "id": row["id"], "name": row.get("name") or "Unnamed", "species": row.get("species") or "Unknown species",
+            "sex": row.get("sex") or "Unknown", "level": row.get("level"), "colors": colors,
+            "stat_points": stats, "stats": payload.get("stats") or {},
+            "species_path": payload.get("species_path", ""), "species_tag": payload.get("species_tag", ""),
+        }
+
+    def refresh_color_breeding(self):
+        if not hasattr(self, "breeding_species_list"):
+            return
+        query = self.breeding_search.text().strip().casefold()
+        groups = {}
+        for row in self.db.list():
+            creature = self._breeding_payload(row)
+            if query and query not in creature["species"].casefold():
+                continue
+            groups.setdefault(creature["species"], []).append(creature)
+        previous = self.breeding_species_title.text()
+        self._breeding_species = dict(sorted(groups.items(), key=lambda item: item[0].casefold()))
+        self.breeding_species_list.blockSignals(True)
+        self.breeding_species_list.clear()
+        for species, creatures in self._breeding_species.items():
+            item = QListWidgetItem(f"{species}\n{len(creatures)} creatures")
+            item.setData(Qt.UserRole, species)
+            self.breeding_species_list.addItem(item)
+        self.breeding_count.setText(f"{len(groups)} species")
+        selected = next((i for i in range(self.breeding_species_list.count())
+                         if self.breeding_species_list.item(i).data(Qt.UserRole) == previous), 0)
+        if self.breeding_species_list.count():
+            self.breeding_species_list.setCurrentRow(selected)
+        self.breeding_species_list.blockSignals(False)
+        if self.breeding_species_list.count():
+            self.show_color_breeding_species(self.breeding_species_list.currentItem(), None)
+        else:
+            self.breeding_species_title.setText("No species in your library")
+            self.breeding_available.setText("Import creatures to start color breeding")
+            self.breeding_pairs_table.setRowCount(0)
+            self.breeding_stats_table.setRowCount(0)
+            self.breeding_portrait.clear()
+            self.breeding_portrait.setText("Your library is empty")
+
+    def show_color_breeding_species(self, current, previous=None):
+        if current is None:
+            return
+        species = current.data(Qt.UserRole)
+        creatures = self._breeding_species.get(species, [])
+        self._breeding_current_species = species
+        self._breeding_targets = {}
+        self.breeding_species_title.setText(species)
+        males = sum(c["sex"].lower() == "male" for c in creatures)
+        females = sum(c["sex"].lower() == "female" for c in creatures)
+        unknown = len(creatures) - males - females
+        self.breeding_available.setText(f"{males} males  ·  {females} females  ·  {unknown} unclassified")
+        first = creatures[0]
+        active = get_active_color_regions(first.get("species_path", ""), first.get("species_tag", ""), species)
+        self._breeding_active_regions = list(range(6)) if active is None else list(active)
+        self._breeding_color_options = {}
+        for region in range(6):
+            button = self.breeding_region_buttons[region]
+            enabled = region in self._breeding_active_regions
+            button.setVisible(enabled)
+            button.setEnabled(enabled)
+            options = {}
+            if enabled:
+                for creature in creatures:
+                    color = creature["colors"].get(str(region), creature["colors"].get(region)) or {}
+                    color_id = color.get("ark_color_id")
+                    if color_id is None:
+                        continue
+                    options.setdefault(int(color_id), color)
+            self._breeding_color_options[region] = options
+            self._update_breeding_region_button(region)
+        self._breeding_species_path = first.get("species_path", "")
+        self._breeding_species_tag = first.get("species_tag", "")
+        self._breeding_portrait_colors = {}
+        self._request_breeding_portrait()
+        self.calculate_color_breeding()
+
+    def _update_breeding_region_button(self, region):
+        button = self.breeding_region_buttons[region]
+        target = self._breeding_targets.get(region)
+        if target is None:
+            button.setText(f"Region {region}\nAny color")
+            button.setStyleSheet("")
+            return
+        color = self._breeding_color_options.get(region, {}).get(target, {})
+        name = color.get("ark_color_name") or f"Color {target}"
+        button.setText(f"Region {region}\nID {target} · {name}")
+        hex_color = color.get("hex")
+        if hex_color:
+            button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:#111318; border:2px solid #398DE5; font-weight:600; }}")
+        else:
+            button.setStyleSheet("border:2px solid #398DE5;")
+
+    def choose_breeding_color(self, region):
+        options = self._breeding_color_options.get(region, {})
+        if not options:
+            QMessageBox.information(self, "No library colors", f"No known colors are stored for Region {region} of this species.")
+            return
+        choices = ["Any color"] + [f"ID {color_id} · {data.get('ark_color_name') or 'Unknown'}" for color_id, data in sorted(options.items())]
+        selected = self._breeding_targets.get(region)
+        current = 0 if selected is None else next((i for i, value in enumerate(sorted(options)) if value == selected), 0) + 1
+        value, ok = QInputDialog.getItem(self, f"Target · Region {region}", "Choose a color available in your library:", choices, current, False)
+        if not ok:
+            return
+        if value == "Any color":
+            self._breeding_targets.pop(region, None)
+        else:
+            index = choices.index(value) - 1
+            self._breeding_targets[region] = sorted(options)[index]
+        self._update_breeding_region_button(region)
+        self._request_breeding_portrait()
+        self.calculate_color_breeding()
+
+    def clear_breeding_targets(self):
+        self._breeding_targets = {}
+        for region in range(6):
+            if region in self._breeding_active_regions:
+                self._update_breeding_region_button(region)
+        self._request_breeding_portrait()
+        self.calculate_color_breeding()
+
+    def _request_breeding_portrait(self):
+        self._breeding_portrait_request_id += 1
+        request_id = self._breeding_portrait_request_id
+        self.breeding_portrait.setPixmap(QPixmap())
+        self.breeding_portrait.setText("Rendering target colors…")
+        colors = {}
+        creatures = self._breeding_species.get(getattr(self, "_breeding_current_species", ""), [])
+        for region in self._breeding_active_regions:
+            target = self._breeding_targets.get(region)
+            color = self._breeding_color_options.get(region, {}).get(target) if target is not None else None
+            if color is None:
+                color = next((c["colors"].get(str(region), c["colors"].get(region)) for c in creatures
+                              if c["colors"].get(str(region), c["colors"].get(region))), None)
+            if color:
+                colors[region] = color
+        worker = PortraitWorker(request_id, self._breeding_species_tag, self._breeding_current_species,
+                                self._breeding_species_path, colors, self)
+        self._breeding_workers.append(worker)
+        worker.completed.connect(self.apply_breeding_portrait_result)
+        worker.finished.connect(lambda w=worker: self._breeding_workers.remove(w) if w in self._breeding_workers else None)
+        worker.start()
+
+    def apply_breeding_portrait_result(self, request_id, image_bytes, message):
+        if request_id != self._breeding_portrait_request_id:
+            return
+        if image_bytes:
+            pixmap = QPixmap()
+            if pixmap.loadFromData(image_bytes, "PNG"):
+                self.breeding_portrait.setPixmap(pixmap)
+                self.breeding_portrait.setText("")
+                return
+        self.breeding_portrait.setPixmap(QPixmap())
+        self.breeding_portrait.setText(message or "Creature artwork unavailable")
+
+    def calculate_color_breeding(self):
+        species = getattr(self, "_breeding_current_species", None)
+        creatures = self._breeding_species.get(species, []) if species else []
+        if not self._breeding_targets:
+            self.breeding_result_label.setText("Choose at least one target region to calculate the exact inheritance chance. No mutations or other modifiers are included.")
+            self.breeding_target_summary.setText("No target colors selected")
+            self.breeding_pairs_table.setRowCount(0)
+            self.breeding_stats_table.setRowCount(0)
+            self._breeding_pairs = []
+            return
+        targets = {region: color_id for region, color_id in self._breeding_targets.items()}
+        summary = "  ·  ".join(f"R{region}: ID {color_id}" for region, color_id in sorted(targets.items()))
+        self.breeding_target_summary.setText(summary)
+        males = [c for c in creatures if c["sex"].lower() == "male"]
+        females = [c for c in creatures if c["sex"].lower() == "female"]
+        if not males or not females:
+            missing = "male" if not males else "female"
+            self.breeding_result_label.setText(f"A compatible {missing} is required. Creatures with unknown sex are not treated as breeding partners.")
+            self.breeding_pairs_table.setRowCount(0)
+            self.breeding_stats_table.setRowCount(0)
+            self._breeding_pairs = []
+            return
+        self._breeding_pairs = rank_breeding_pairs(creatures, targets, 12)
+        self.breeding_pairs_table.setRowCount(len(self._breeding_pairs))
+        for row_index, pair in enumerate(self._breeding_pairs):
+            region_text = " · ".join(f"R{region}: {chance:.0%}" for region, chance in sorted(pair["regions"].items()))
+            values = [pair["male"]["name"], pair["female"]["name"], region_text or "—", f"{pair['probability'] * 100:.4f}".rstrip("0").rstrip(".") + "%"]
+            for col, value in enumerate(values):
+                self.breeding_pairs_table.setItem(row_index, col, QTableWidgetItem(value))
+        best = self._breeding_pairs[0]
+        self.breeding_result_label.setText(f"Best pair: {best['male']['name']} × {best['female']['name']}  ·  {best['probability']:.4%} overall chance. Per-region odds are shown in the table.")
+        self.breeding_pairs_table.selectRow(0)
+        self.show_breeding_pair_stats()
+
+    def show_breeding_pair_stats(self):
+        row = self.breeding_pairs_table.currentRow()
+        if row < 0 or row >= len(self._breeding_pairs):
+            self.breeding_stats_table.setRowCount(0)
+            return
+        pair = self._breeding_pairs[row]
+        preview = stat_inheritance_preview(pair["male"], pair["female"])
+        self.breeding_stats_table.setRowCount(len(preview))
+        for row_index, (name, male_value, female_value, higher, chance) in enumerate(preview):
+            values = [name, str(male_value), str(female_value), str(higher), chance]
+            for col, value in enumerate(values):
+                self.breeding_stats_table.setItem(row_index, col, QTableWidgetItem(value))
 
     @staticmethod
     def display_sex(species, sex):
