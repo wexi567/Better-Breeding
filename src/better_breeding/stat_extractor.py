@@ -471,20 +471,13 @@ def _infer_stat_points_internal(creature):
 
 
 def infer_stat_points(creature):
-    """Use ARK Smart Breeding as the canonical inverse solver when it has a valid result.
+    """Prefer the bundled ARK Smart Breeding solver over raw allocation arrays.
 
-    The local ASA solver is a fallback for species the bundled ASB data cannot
-    identify. It must not replace ASB's broader candidate set with a narrower but
-    incomplete result: unresolved local formulas can otherwise hide valid ASB
-    candidates (notably Health and Melee on Fire Wyverns).
+    NumberOfLevelUpPoints in Dino Data is not a complete wild/domestic solution
+    for every export. Run ASB first so it can resolve both pools and preserve
+    multiple valid candidates. Raw export values remain a fallback only when
+    ASB is unavailable and the local solver cannot infer the allocation.
     """
-    if creature.stat_points:
-        return {
-            "status": "direct", "wild_points": dict(creature.stat_points),
-            "domestic_points": {}, "ranges": {}, "pool": None,
-            "message": "Read directly from export.",
-        }
-
     asb_result = _infer_with_asb_bridge(creature)
     if asb_result is not None:
         # A valid upstream result, including a non-unique one, is authoritative.
