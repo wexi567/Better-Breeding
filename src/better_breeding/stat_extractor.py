@@ -285,6 +285,35 @@ def infer_stat_points(creature):
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
                 "pool": wild_pool,
                 "message": "No exported stat matches the active ASA species formulas. Unresolved: " + ", ".join(unresolved)}
+
+    # If any formula is unresolved, do not force the remaining stats to consume
+    # the entire level pool. That would silently assign the missing stat's levels
+    # to other stats. Report only per-stat possibilities and keep pool totals open.
+    if unresolved:
+        wild_points, domestic_points, ranges = {}, {}, {}
+        for name, options in zip(names, candidates):
+            unique = set(options)
+            if len(unique) == 1:
+                wild, domestic = next(iter(unique))
+                wild_points[name] = wild
+                domestic_points[name] = domestic
+            else:
+                wild_values = [option[0] for option in unique]
+                domestic_values = [option[1] for option in unique]
+                ranges[name] = {
+                    "wild": [min(wild_values), max(wild_values)],
+                    "domestic": [min(domestic_values), max(domestic_values)],
+                }
+        return {
+            "status": "partial", "wild_points": wild_points, "domestic_points": domestic_points,
+            "ranges": ranges, "pool": wild_pool,
+            "unallocated_points": {
+                "wild": [0, wild_pool], "domestic": [0, domestic_pool],
+            },
+            "message": ("Some stat formulas could not be matched (" + ", ".join(unresolved) +
+                        "). Other stats show independent possibilities; total allocation is not constrained."),
+        }
+
     solved = _reachable(candidates, wild_pool, domestic_pool)
     if solved is None:
         return {"status": "unavailable", "wild_points": {}, "domestic_points": {}, "ranges": {},
