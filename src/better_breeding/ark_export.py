@@ -114,6 +114,28 @@ def parse_color(value):
         })
     return result
 
+
+@lru_cache(maxsize=1)
+def get_ark_color_palette():
+    """Return the complete ASA color palette as picker-ready color records."""
+    palette = {}
+    for definition in _ark_color_definitions():
+        linear = definition.get("linear_rgba", [])
+        if len(linear) < 3:
+            continue
+        rgb = []
+        for channel in linear[:3]:
+            value = max(0.0, min(1.0, float(channel)))
+            srgb = 12.92 * value if value <= 0.0031308 else 1.055 * (value ** (1 / 2.4)) - 0.055
+            rgb.append(round(srgb * 255))
+        color_id = int(definition["id"])
+        palette[color_id] = {
+            "ark_color_id": color_id,
+            "ark_color_name": str(definition.get("name") or f"Color {color_id}"),
+            "hex": "#{:02X}{:02X}{:02X}".format(*rgb),
+        }
+    return palette
+
 def parse_color_regions(text: str) -> dict[int, dict[str, Any]]:
     """Read only Colorization values without running the stat-allocation solver."""
     if not text or not text.strip():
