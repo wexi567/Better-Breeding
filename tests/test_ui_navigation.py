@@ -83,7 +83,8 @@ def test_application_library_ui_is_english_only():
 def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
     source = APP.read_text(encoding="utf-8")
     assert 'self.main_tabs.addTab(page, "Color Breeding")' in source
-    assert 'self.db.list()' in source
+    assert "self.database.list()" in source
+    assert "class BreedingLibraryWorker(QThread)" in source
     assert 'self.breeding_species_list.currentItemChanged.connect(self.show_color_breeding_species)' in source
     assert 'get_active_color_regions(' in source
     assert 'grid.addWidget(tile, index // 5, index % 5)' in source
@@ -278,7 +279,8 @@ def test_planner_cards_use_embedded_visible_details_and_stat_value_fallback():
     assert "QGraphicsProxyWidget(card)" in source
     assert "identity_label = QLabel" in source
     assert 'No breedable stat data available' in source
-    assert 'stat in ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage", "Movement Speed")' in source
+    assert 'planner_stats = ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage")' in source
+    assert 'stat in ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage")' in source
     assert 'LIBRARY' not in source[source.index("def render_breeding_plan"):source.index("def _read_saved_planners")]
 
 
@@ -289,9 +291,9 @@ def test_quick_color_uses_color_breeding_style_independent_region_targets():
     assert "def clear_quick_color_targets(self):" in source
     assert "all(variant.get(\"combo\", {}).get(region) == color_id" in source
     assert "grid.addWidget(tile, index // 5, index % 5)" in source
-    assert "def choose_quick_color_any_region(self):" in source
-    assert "any_region_target" in source
-    assert "color_id == any_region_target" in source
+    assert "def choose_quick_color_any_region(self, slot):" in source
+    assert "_quick_color_any_region_targets = [None] * 6" in source
+    assert "color_id == target" in source
 
 
 def test_quick_color_has_six_any_region_filters_and_six_numbered_filters():
@@ -307,6 +309,7 @@ def test_planner_cards_exclude_movement_speed_and_stats_table_is_hidden():
     planner = source[source.index("def render_breeding_plan"):source.index("def _read_saved_planners")]
     assert '"Movement Speed"' not in planner
     assert "self.breeding_stats_table.hide()" in source
+    assert "self.breeding_stats_table.setVisible(True)" not in source
 
 
 def test_color_breeding_library_load_uses_background_worker():
