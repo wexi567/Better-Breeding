@@ -483,6 +483,8 @@ class MainWindow(QMainWindow):
         self._portrait_workers = []
         self._collection_thumb_workers = []
         self._collection_thumb_labels = {}
+        self._collection_thumb_pending = []
+        self._collection_thumb_active = None
         self.setWindowTitle("Better Breeding")
         self.resize(1320, 820)
         self.setMinimumSize(980, 650)
@@ -2510,18 +2512,44 @@ class MainWindow(QMainWindow):
         return item, card
 
     def _start_collection_thumbnail(self, kind, row, label):
-        try:
-            payload = json.loads(row.get('payload_json') or '{}')
-            colors = payload.get('colors') or json.loads(row.get('colors_json') or '{}')
-            if payload.get('raw_text') and not payload.get('colors'):
-                colors = parse_color_regions(payload['raw_text'])
-            worker = PortraitWorker(row['id'], payload.get('species_tag', ''), row.get('species', ''), payload.get('species_path', ''), colors, self)
-            worker.completed.connect(lambda cid, data, message, k=kind, target=label: self._apply_collection_thumbnail(k, cid, target, data))
-            self._collection_thumb_workers.append(worker)
-            worker.finished.connect(lambda w=worker: self._collection_thumb_workers.remove(w) if w in self._collection_thumb_workers else None)
-            worker.start()
-        except (TypeError, ValueError, KeyError):
+        self._collection_thumb_pending.append((kind, row, label))
+        if self._collection_thumb_active is None:
+            QTimer.singleShot(0, self._run_next_collection_thumbnail)
+
+    def _run_next_collection_thumbnail(self):
+        if self._collection_thumb_active is not None:
             return
+        while self._collection_thumb_pending:
+            kind, row, label = self._collection_thumb_pending.pop(0)
+            if self._collection_thumb_labels.get((kind, row["id"])) is not label:
+                continue
+            try:
+                payload = json.loads(row.get("payload_json") or "{}")
+                colors = payload.get("colors") or json.loads(row.get("colors_json") or "{}")
+                if payload.get("raw_text") and not payload.get("colors"):
+                    colors = parse_color_regions(payload["raw_text"])
+                worker = PortraitWorker(
+                    row["id"], payload.get("species_tag", ""), row.get("species", ""),
+                    payload.get("species_path", ""), colors, self
+                )
+                self._collection_thumb_active = worker
+                self._collection_thumb_workers.append(worker)
+                worker.completed.connect(
+                    lambda cid, data, message, k=kind, target=label:
+                        self._apply_collection_thumbnail(k, cid, target, data)
+                )
+                worker.finished.connect(lambda w=worker: self._finish_collection_thumbnail(w))
+                worker.start()
+                return
+            except (TypeError, ValueError, KeyError):
+                continue
+
+    def _finish_collection_thumbnail(self, worker):
+        if worker in self._collection_thumb_workers:
+            self._collection_thumb_workers.remove(worker)
+        if self._collection_thumb_active is worker:
+            self._collection_thumb_active = None
+        QTimer.singleShot(0, self._run_next_collection_thumbnail)
 
     def _apply_collection_thumbnail(self, kind, creature_id, label, image_bytes):
         if self._collection_thumb_labels.get((kind, creature_id)) is not label or not image_bytes:
