@@ -466,3 +466,23 @@ def test_quick_color_filter_reflows_visible_cards_without_empty_grid_cells():
     filters = source[source.index("def apply_quick_color_filters"):source.index("def _render_quick_color_variants")]
     assert "self.quick_color_grid.addWidget(card, index // 3, index % 3)" in filters
     assert "card.setVisible(False)" in filters
+
+
+
+def test_library_and_recent_lists_use_shared_creature_cards_with_queued_thumbnails():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.table = QListWidget()' in source
+    assert 'self._create_collection_card(row, "recent")' in source
+    assert 'self._create_collection_card(row, "library")' in source
+    assert 'def _run_next_collection_thumbnail(self):' in source
+    assert 'self._collection_thumb_active = worker' in source
+    assert 'self.library_delete_button.clicked.connect' in source
+    assert 'self.recent_delete_button.clicked.connect' in source
+
+
+def test_quick_color_reuses_rankings_until_library_changes():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self._quick_color_rank_cache = {}' in source
+    assert 'cached_variants = self._quick_color_rank_cache.get(species)' in source
+    assert 'self._quick_color_rank_cache[self._quick_color_species] = variants' in source
+    assert 'self._quick_color_rank_cache.clear()' in source
