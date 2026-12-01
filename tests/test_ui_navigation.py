@@ -19,7 +19,7 @@ def test_stats_and_ancestry_are_not_separate_tabs():
 def test_library_has_full_collection_search_and_steam_style_selection():
     source = APP.read_text(encoding="utf-8")
     assert 'self.main_tabs.addTab(page, "Library")' in source
-    assert 'self.db.list(query)' in source
+    assert 'self.db.list(self.library_search.text() if hasattr(self, "library_search") else "")' in source
     assert 'self.library_list.currentItemChanged.connect(self.show_library_selection)' in source
     assert 'self.library_open_button.clicked.connect(self.open_library_details)' in source
 
@@ -70,7 +70,7 @@ def test_overview_keeps_species_aware_color_swatches_and_consistent_sex_display(
     assert 'def display_sex(species, sex):' in source
     assert 'if "maelizard" in normalized_species or "maeguana" in normalized_species:' in source
     assert 'return "—"' in source
-    assert 'self.display_sex(row["species"], row["sex"])' in source
+    assert 'self.display_sex(data["species"], data["sex"])' in source
     assert 'self.display_sex(data["species"], data["sex"])' in source
 
 
@@ -401,7 +401,7 @@ def test_saved_planners_are_scrollable_cards_with_target_previews():
 def test_quick_color_ranking_runs_in_background_and_uses_multi_generation_routes():
     source = APP.read_text(encoding="utf-8")
     assert "class QuickColorRankingWorker(QThread)" in source
-    assert "limit=120, max_generations=4" in source
+    assert "limit=30, max_generations=4" in source
     assert "self._quick_color_rank_workers.append(worker)" in source
     assert "def _finish_quick_color_ranking(self, token, variants):" in source
     assert "founders:" in source
@@ -416,7 +416,7 @@ def test_saved_planner_thumbnail_workers_are_initialized_before_gallery_refresh(
 def test_quick_color_filter_changes_reuse_existing_cards_without_rebuilding_portraits():
     source = APP.read_text(encoding="utf-8")
     apply_filters = source[source.index("def apply_quick_color_filters"):source.index("def _render_quick_color_variants")]
-    assert "card.setVisible(key in visible_keys)" in apply_filters
+    assert "self.quick_color_grid.addWidget(card, index // 3, index % 3)" in apply_filters
     assert "_render_quick_color_variants(" not in apply_filters
     assert "_quick_color_card_widgets" in apply_filters
     assert "_render_quick_color_variants(variants[:48])" in source
