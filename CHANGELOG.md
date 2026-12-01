@@ -1,3 +1,6 @@
+## 0.1.41
+- Restored the original Color Breeding picker behavior: selectable colors are gathered from the imported Library creatures of the selected species, not the global ASA palette.
+- Quick Color keeps its separate color palette behavior.
 ## 0.1.40
 - Color Breeding and Quick Color pickers use the complete ASA color palette, not only colors already present in imported Library creatures.
 - Quick Color limits original founders to six, preserves male/female representation where required, bounds expensive planner searches, and caches rankings per species until the Library changes.
