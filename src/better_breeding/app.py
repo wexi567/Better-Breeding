@@ -2,7 +2,7 @@ from __future__ import annotations
 import csv, json, sys, math
 from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve, QPointF
-from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush, QPolygonF, QPainter
+from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush, QPolygonF, QPainter, QCursor
 from io import BytesIO
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem)
 from better_breeding import __version__
@@ -626,14 +626,21 @@ class MainWindow(QMainWindow):
             payload = json.loads(row.get("payload_json") or "{}")
         except (TypeError, ValueError):
             payload = {}
-        colors = payload.get("colors") or {}
-        if not colors and row.get("colors_json"):
-            try:
-                colors = json.loads(row["colors_json"])
-            except (TypeError, ValueError):
-                colors = {}
-        if payload.get("raw_text") and not colors:
-            colors = parse_color_regions(payload["raw_text"])
+        colors = {}
+        for source in (payload.get("colors"), row.get("colors_json")):
+            if isinstance(source, str):
+                try:
+                    source = json.loads(source)
+                except (TypeError, ValueError):
+                    source = {}
+            if isinstance(source, dict):
+                for region, color in source.items():
+                    if isinstance(color, dict) and color.get("ark_color_id") is not None:
+                        colors[str(region)] = dict(color)
+        if payload.get("raw_text"):
+            for region, color in parse_color_regions(payload["raw_text"]).items():
+                if isinstance(color, dict) and color.get("ark_color_id") is not None:
+                    colors[str(region)] = {**color, **colors.get(str(region), {})}
         stats = payload.get("stat_points") or {}
         mutations = payload.get("stat_mutations") or {}
         if stats:
@@ -731,60 +738,61 @@ class MainWindow(QMainWindow):
     def choose_breeding_color(self, region):
         options = self._breeding_color_options.get(region, {})
         if not options:
-            QMessageBox.information(self, "No library colors", f"No known colors are stored for Region {region} of this species.")
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle(f"Region {region} · Choose target color")
-        dialog.setMinimumWidth(470)
-        dialog.resize(500, 390)
-        outer = QVBoxLayout(dialog)
-        outer.setContentsMargins(12, 12, 12, 12)
-        clear = QPushButton("Any color  ·  Clear selection")
-        clear.setMinimumHeight(34)
+        popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
+        popup.setObjectName("Panel")
+        popup.setFixedWidth(5 * 58 + 6 * 5 + 16)
+        outer = QVBoxLayout(popup)
+        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setSpacing(6)
+        clear = QPushButton("Any color · Clear")
+        clear.setFixedHeight(28)
         outer.addWidget(clear)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
-        grid_host = QWidget()
-        grid = QGridLayout(grid_host)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        scroll.setFixedHeight(250)
+        host = QWidget()
+        grid = QGridLayout(host)
         grid.setContentsMargins(2, 2, 2, 2)
-        grid.setSpacing(7)
+        grid.setSpacing(5)
         selected = self._breeding_targets.get(region)
-        chosen = {"id": None, "accepted": False}
         def pick(color_id):
-            chosen["id"] = color_id
-            chosen["accepted"] = True
-            dialog.accept()
-        clear.clicked.connect(lambda: pick(None))
-        for index, (color_id, data) in enumerate(sorted(options.items())):
-            hex_color = data.get("hex") or "#343B46"
-            qcolor = QColor(hex_color)
-            if not qcolor.isValid():
-                qcolor = QColor("#343B46")
-            luminance = (0.299 * qcolor.red() + 0.587 * qcolor.green() + 0.114 * qcolor.blue()) / 255
-            foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
-            tile = QPushButton(f"ID {color_id}")
-            tile.setMinimumSize(84, 58)
-            tile.setMaximumHeight(68)
-            border = "#55A7FF" if color_id == selected else "#657080"
-            thickness = 3 if color_id == selected else 1
-            tile.setStyleSheet(f"QPushButton {{ background:{qcolor.name()}; color:{foreground}; border:{thickness}px solid {border}; border-radius:6px; font-weight:700; }} QPushButton:hover {{ border:3px solid #80C0FF; }}")
-            tile.setToolTip(data.get("ark_color_name") or f"ARK Color ID {color_id}")
-            tile.clicked.connect(lambda checked=False, value=color_id: pick(value))
-            grid.addWidget(tile, index // 5, index % 5)
-        scroll.setWidget(grid_host)
-        outer.addWidget(scroll, 1)
-        cancel = QPushButton("Cancel")
-        cancel.clicked.connect(dialog.reject)
-        outer.addWidget(cancel)
-        if dialog.exec() and chosen["accepted"]:
-            if chosen["id"] is None:
+            popup.close()
+            if color_id is None:
                 self._breeding_targets.pop(region, None)
             else:
-                self._breeding_targets[region] = int(chosen["id"])
+                self._breeding_targets[region] = int(color_id)
             self._update_breeding_region_button(region)
             self._request_breeding_portrait()
             self.calculate_color_breeding()
+        clear.clicked.connect(lambda: pick(None))
+        for index, (color_id, data) in enumerate(sorted(options.items())):
+            qcolor = QColor(data.get("hex") or "#343B46")
+            if not qcolor.isValid():
+                qcolor = QColor("#343B46")
+            luminance = (0.299*qcolor.red() + 0.587*qcolor.green() + 0.114*qcolor.blue()) / 255
+            foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
+            tile = QPushButton(str(color_id))
+            tile.setFixedSize(58, 42)
+            border = "#55A7FF" if color_id == selected else "#657080"
+            thickness = 3 if color_id == selected else 1
+            tile.setStyleSheet(f"QPushButton {{ background:{qcolor.name()}; color:{foreground}; border:{thickness}px solid {border}; border-radius:5px; font-weight:700; }} QPushButton:hover {{ border:3px solid #80C0FF; }}")
+            tile.setToolTip(data.get("ark_color_name") or f"ARK Color ID {color_id}")
+            tile.clicked.connect(lambda checked=False, value=color_id: pick(value))
+            grid.addWidget(tile, index // 5, index % 5)
+        scroll.setWidget(host)
+        outer.addWidget(scroll)
+        popup.adjustSize()
+        screen = popup.screen().availableGeometry()
+        x = min(max(screen.left(), QCursor.pos().x()), screen.right() - popup.width())
+        y = QCursor.pos().y() + 8
+        if y + popup.height() > screen.bottom():
+            y = max(screen.top(), QCursor.pos().y() - popup.height() - 8)
+        popup.move(x, y)
+        popup.show()
 
     def clear_breeding_targets(self):
         self._breeding_targets = {}

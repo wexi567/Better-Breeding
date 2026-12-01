@@ -100,9 +100,17 @@ def test_import_refreshes_color_breeding_species_folders():
 
 def test_color_picker_uses_five_column_id_swatches():
     source = APP.read_text(encoding="utf-8")
-    assert 'tile = QPushButton(f"ID {color_id}")' in source
+    assert 'tile = QPushButton(str(color_id))' in source
     assert 'index // 5, index % 5' in source
+    assert 'QFrame(self, Qt.Popup | Qt.FramelessWindowHint)' in source
+    assert 'QCursor.pos()' in source
     assert 'QScrollArea()' in source
+
+
+def test_breeding_colors_merge_payload_database_and_raw_export_sources():
+    source = APP.read_text(encoding="utf-8")
+    assert 'for source in (payload.get("colors"), row.get("colors_json")):' in source
+    assert 'parse_color_regions(payload["raw_text"])' in source
 
 
 def test_breeding_planner_is_visual_and_selectable():
