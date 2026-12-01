@@ -980,7 +980,8 @@ class MainWindow(QMainWindow):
         regions = list(range(6)) if active is None else list(active)
         self._quick_color_regions = regions
         self._quick_color_targets = {}
-        self._quick_color_any_region_targets = list(getattr(self, "_quick_color_any_region_targets", []))\n        self._rebuild_quick_color_any_region_buttons()
+        self._quick_color_any_region_targets = list(getattr(self, "_quick_color_any_region_targets", []))
+        self._rebuild_quick_color_any_region_buttons()
         self._quick_color_color_options = {}
         for region, button in self.quick_color_region_buttons.items():
             enabled = region in regions
@@ -1973,8 +1974,8 @@ class MainWindow(QMainWindow):
         self._write_saved_planners()
         self._refresh_saved_planner_combo(name)
 
-    def load_breeding_planner(self):
-        name = self.planner_saved_combo.currentText()
+    def load_breeding_planner(self, name=None):
+        name = name or self._selected_saved_planner_name
         snapshot = self._saved_planners.get(name)
         if not snapshot:
             QMessageBox.information(self, "Load planner", "Select a saved planner first.")
@@ -2007,7 +2008,7 @@ class MainWindow(QMainWindow):
         self._refresh_saved_planner_combo(name)
 
     def rename_breeding_planner(self):
-        old_name = self.planner_saved_combo.currentText()
+        old_name = self._selected_saved_planner_name
         if old_name not in self._saved_planners:
             QMessageBox.information(self, "Rename planner", "Select a saved planner first.")
             return
