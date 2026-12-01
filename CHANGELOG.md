@@ -1,3 +1,9 @@
+## 0.1.28
+- Added freely movable planner cards; connected parent/offspring arrows and probability labels follow each card while it is dragged.
+- Expanded planner navigation with a large pannable canvas and a wider zoom range.
+- Added named planner save, load and rename controls; saved layouts retain card positions and green-highlighted cards.
+- Double-clicking a creature card toggles its green outline.
+
 ## 0.1.27
 - Corrected Rock Drake's active color regions to 0, 1, 3, 4 and 5 across its standard ASA blueprint variants.
 - Enabled color breeding, Quick Color pair ranking and multi-generation planning for sexless Maeguana/Maelizard using any two distinct Library creatures.

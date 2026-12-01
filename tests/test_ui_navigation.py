@@ -122,8 +122,8 @@ def test_breeding_planner_is_visual_and_selectable():
     source = APP.read_text(encoding="utf-8")
     assert 'self.breeding_plan_scene.selectionChanged.connect(self.show_breeding_plan_step)' in source
     assert 'plan_color_breeding(' in source and 'allow_sexless=allow_sexless' in source
-    assert 'card.setFlag(QGraphicsRectItem.ItemIsSelectable, True)' in source
-    assert 'QGraphicsPixmapItem()' in source
+    assert 'self.setFlag(QGraphicsRectItem.ItemIsSelectable, True)' in source
+    assert 'QGraphicsPixmapItem(card)' in source
 
 
 def test_color_breeding_planner_supports_drag_zoom_and_pedigree_arrows():
@@ -131,10 +131,10 @@ def test_color_breeding_planner_supports_drag_zoom_and_pedigree_arrows():
     assert 'class PedigreeGraphicsView(QGraphicsView)' in source
     assert 'QGraphicsView.ScrollHandDrag' in source
     assert 'def wheelEvent(self, event):' in source
-    assert 'QGraphicsLineItem' in source
-    assert 'QGraphicsPolygonItem' in source
+    assert 'class PlannerEdgeItem(QGraphicsLineItem):' in source
+    assert 'QGraphicsPolygonItem(self)' in source
     assert 'parent["node_id"]' in source
-    assert 'child_x, child_y' in source
+    assert 'PlannerEdgeItem(parent_item, child_item, probability)' in source
 
 
 def test_color_breeding_stat_preview_contains_only_integer_points():
@@ -179,4 +179,37 @@ def test_planner_canvas_has_expanded_zoom_and_two_axis_scrollbars():
     source = APP.read_text(encoding="utf-8")
     assert 'setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)' in source
     assert 'setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)' in source
-    assert '0.05 <= next_zoom <= 12.0' in source
+    assert '0.005 <= next_zoom <= 100.0' in source
+
+
+def test_planner_cards_are_draggable_and_connected_edges_follow_them():
+    source = APP.read_text(encoding="utf-8")
+    assert 'class PlannerNodeItem(QGraphicsRectItem):' in source
+    assert 'QGraphicsRectItem.ItemIsMovable' in source
+    assert 'QGraphicsRectItem.ItemSendsGeometryChanges' in source
+    assert 'for edge in tuple(self.edges):' in source
+    assert 'edge.update_position()' in source
+
+
+def test_planner_double_click_toggles_green_outline():
+    source = APP.read_text(encoding="utf-8")
+    assert 'def mouseDoubleClickEvent(self, event):' in source
+    assert 'self.highlighted = not self.highlighted' in source
+    assert 'QColor("#42D878")' in source
+
+
+def test_planners_can_be_saved_loaded_and_renamed_with_layout():
+    source = APP.read_text(encoding="utf-8")
+    assert 'color_breeding_planners.json' in source
+    assert 'def save_breeding_planner(self):' in source
+    assert 'def load_breeding_planner(self):' in source
+    assert 'def rename_breeding_planner(self):' in source
+    assert '"positions": positions' in source
+    assert '"highlighted": highlighted' in source
+
+
+def test_each_parent_offspring_arrow_displays_conditional_probability():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.label = QGraphicsTextItem(f"{self.probability:.0%}", self)' in source
+    assert 'probability = float(step.get("conditional_probability", 0.0))' in source
+    assert 'PlannerEdgeItem(parent_item, child_item, probability)' in source

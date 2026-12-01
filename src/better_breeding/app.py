@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve, QPointF
 from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush, QPolygonF, QPainter, QCursor
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QComboBox,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem,QGraphicsPixmapItem)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QComboBox,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem,QGraphicsPixmapItem,QInputDialog)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
@@ -103,8 +103,69 @@ class ResponsiveBody(QWidget):
         super().resizeEvent(event)
 
 
+class PlannerNodeItem(QGraphicsRectItem):
+    """Movable creature card; connected edges are refreshed after every move."""
+    def __init__(self, width, height, step=None, parent=None):
+        super().__init__(0, 0, width, height, parent)
+        self.edges = []
+        self.highlighted = False
+        self.setFlag(QGraphicsRectItem.ItemIsMovable, True)
+        self.setFlag(QGraphicsRectItem.ItemIsSelectable, True)
+        self.setFlag(QGraphicsRectItem.ItemSendsGeometryChanges, True)
+        self.setData(0, step)
+        self.setZValue(1)
+
+    def itemChange(self, change, value):
+        result = super().itemChange(change, value)
+        if change == QGraphicsRectItem.ItemPositionHasChanged:
+            for edge in tuple(self.edges):
+                edge.update_position()
+        return result
+
+    def mouseDoubleClickEvent(self, event):
+        self.highlighted = not self.highlighted
+        if self.highlighted:
+            self.setPen(QPen(QColor("#42D878"), 4))
+        else:
+            generated = bool(self.data(1))
+            self.setPen(QPen(QColor("#398DE5" if generated else "#465363"), 2 if generated else 1))
+        super().mouseDoubleClickEvent(event)
+
+
+class PlannerEdgeItem(QGraphicsLineItem):
+    """Parent-to-offspring connector with a live arrowhead and probability label."""
+    def __init__(self, source, target, probability):
+        super().__init__()
+        self.source = source
+        self.target = target
+        self.probability = max(0.0, min(1.0, float(probability)))
+        self.setPen(QPen(QColor("#52677F"), 2))
+        self.setZValue(-2)
+        self.arrow = QGraphicsPolygonItem(self)
+        self.arrow.setBrush(QBrush(QColor("#70A9E8")))
+        self.arrow.setPen(QPen(QColor("#70A9E8"), 1))
+        self.label = QGraphicsTextItem(f"{self.probability:.0%}", self)
+        self.label.setDefaultTextColor(QColor("#DCE8F7"))
+        self.label.setFont(QFont("Segoe UI", 8, QFont.DemiBold))
+        self.source.edges.append(self)
+        self.target.edges.append(self)
+        self.update_position()
+
+    def update_position(self):
+        start = self.source.mapToScene(QPointF(self.source.rect().width(), self.source.rect().height() / 2))
+        end = self.target.mapToScene(QPointF(0, self.target.rect().height() / 2))
+        self.setLine(start.x(), start.y(), end.x(), end.y())
+        angle = math.atan2(end.y() - start.y(), end.x() - start.x())
+        size = 11
+        left = QPointF(end.x() - size * math.cos(angle - 0.48), end.y() - size * math.sin(angle - 0.48))
+        right = QPointF(end.x() - size * math.cos(angle + 0.48), end.y() - size * math.sin(angle + 0.48))
+        self.arrow.setPolygon(QPolygonF([end, left, right]))
+        midpoint = QPointF((start.x() + end.x()) / 2, (start.y() + end.y()) / 2)
+        self.label.setPos(midpoint.x() - 13, midpoint.y() - 19)
+
+
 class PedigreeGraphicsView(QGraphicsView):
-    """Pannable pedigree canvas with pointer-centred wheel zoom."""
+    """Large navigable pedigree canvas with pointer-centred wheel zoom."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self._zoom = 1.0
@@ -115,19 +176,22 @@ class PedigreeGraphicsView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.AnchorUnderMouse)
         self.setViewportUpdateMode(QGraphicsView.BoundingRectViewportUpdate)
         self.setRenderHint(QPainter.Antialiasing, True)
+        # A deliberately expansive scene keeps hand-panning available well beyond the graph.
+        self.setSceneRect(-10000000, -10000000, 20000000, 20000000)
 
     def wheelEvent(self, event):
         factor = 1.15 if event.angleDelta().y() > 0 else (1.0 / 1.15)
         next_zoom = self._zoom * factor
-        if 0.05 <= next_zoom <= 12.0:
+        if 0.005 <= next_zoom <= 100.0:
             self.scale(factor, factor)
             self._zoom = next_zoom
         event.accept()
 
     def fit_scene(self):
-        if self.scene() and not self.scene().sceneRect().isEmpty():
+        if self.scene() and self.scene().itemsBoundingRect().isValid():
+            bounds = self.scene().itemsBoundingRect().adjusted(-60, -60, 60, 60)
             self.resetTransform()
-            self.fitInView(self.scene().sceneRect(), Qt.KeepAspectRatio)
+            self.fitInView(bounds, Qt.KeepAspectRatio)
             self._zoom = 1.0
 
 
@@ -595,6 +659,21 @@ class MainWindow(QMainWindow):
         self.breeding_pairs_table.setMinimumHeight(105)
         self.breeding_pairs_table.setMaximumHeight(150)
         right_results.addWidget(self.breeding_pairs_table, 0)
+        planner_controls = QHBoxLayout()
+        planner_controls.addWidget(QLabel("Saved planners"))
+        self.planner_saved_combo = QComboBox()
+        self.planner_saved_combo.setMinimumWidth(150)
+        planner_controls.addWidget(self.planner_saved_combo, 1)
+        save_planner = QPushButton("Save")
+        load_planner = QPushButton("Load")
+        rename_planner = QPushButton("Rename")
+        save_planner.clicked.connect(self.save_breeding_planner)
+        load_planner.clicked.connect(self.load_breeding_planner)
+        rename_planner.clicked.connect(self.rename_breeding_planner)
+        planner_controls.addWidget(save_planner)
+        planner_controls.addWidget(load_planner)
+        planner_controls.addWidget(rename_planner)
+        right_results.addLayout(planner_controls)
         self.breeding_plan_view = PedigreeGraphicsView()
         self.breeding_plan_scene = QGraphicsScene(self)
         self.breeding_plan_view.setScene(self.breeding_plan_scene)
@@ -632,6 +711,11 @@ class MainWindow(QMainWindow):
         self._breeding_pairs = []
         self._breeding_portrait_request_id = 0
         self._breeding_workers = []
+        self._planner_node_items = {}
+        self._planner_restore_state = None
+        self._planner_store_path = APP_DIR / "color_breeding_planners.json"
+        self._saved_planners = self._read_saved_planners()
+        self._refresh_saved_planner_combo()
         self.main_tabs.addTab(page, "Color Breeding")
         self.refresh_color_breeding()
 
@@ -1035,6 +1119,8 @@ class MainWindow(QMainWindow):
         species = getattr(self, "_breeding_current_species", None)
         creatures = self._breeding_species.get(species, []) if species else []
         if not self._breeding_targets:
+            self._breeding_plan = None
+            self._planner_node_items = {}
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
@@ -1047,6 +1133,8 @@ class MainWindow(QMainWindow):
         males = [c for c in creatures if c["sex"].lower() == "male"]
         females = [c for c in creatures if c["sex"].lower() == "female"]
         if (len(creatures) < 2) if allow_sexless else (not males or not females):
+            self._breeding_plan = None
+            self._planner_node_items = {}
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
@@ -1080,11 +1168,11 @@ class MainWindow(QMainWindow):
         if not plan:
             scene.addText("No route found")
             self.breeding_plan_detail.setText("No route in this Library.")
+            self._planner_node_items = {}
             return
 
         steps = plan["steps"]
-        nodes = {}
-        node_steps = {}
+        nodes, node_steps = {}, {}
         for step in steps:
             for parent in (step["male"], step["female"]):
                 nodes[parent["node_id"]] = parent
@@ -1103,64 +1191,46 @@ class MainWindow(QMainWindow):
             for index, node in enumerate(group):
                 positions[node["node_id"]] = (generation * (card_width + column_gap), index * (card_height + row_gap))
 
-        for step in steps:
-            child_x, child_y = positions[step["offspring"]["node_id"]]
-            for parent in (step["male"], step["female"]):
-                parent_x, parent_y = positions[parent["node_id"]]
-                start_point = QPointF(parent_x + card_width, parent_y + card_height / 2)
-                end_point = QPointF(child_x, child_y + card_height / 2)
-                line = QGraphicsLineItem(start_point.x(), start_point.y(), end_point.x(), end_point.y())
-                line.setPen(QPen(QColor("#52677F"), 2))
-                line.setZValue(-2)
-                scene.addItem(line)
-                angle = math.atan2(end_point.y() - start_point.y(), end_point.x() - start_point.x())
-                size = 11
-                left = QPointF(end_point.x() - size * math.cos(angle - 0.48), end_point.y() - size * math.sin(angle - 0.48))
-                right_point = QPointF(end_point.x() - size * math.cos(angle + 0.48), end_point.y() - size * math.sin(angle + 0.48))
-                arrow = QGraphicsPolygonItem(QPolygonF([end_point, left, right_point]))
-                arrow.setBrush(QBrush(QColor("#70A9E8")))
-                arrow.setPen(QPen(QColor("#70A9E8"), 1))
-                arrow.setZValue(-1)
-                scene.addItem(arrow)
+        restore = self._planner_restore_state or {}
+        for node_id, point in restore.get("positions", {}).items():
+            if node_id in positions and isinstance(point, (list, tuple)) and len(point) == 2:
+                positions[node_id] = (float(point[0]), float(point[1]))
 
-        first_item = None
+        self._planner_node_items = {}
         self._planner_portrait_workers = []
         for node_id, node in nodes.items():
             x, y = positions[node_id]
             generated = node["generation"] > 0
-            card = QGraphicsRectItem(x, y, card_width, card_height)
+            card = PlannerNodeItem(card_width, card_height, node_steps.get(node_id))
+            card.setPos(x, y)
             card.setBrush(QBrush(QColor("#1C2938" if generated else "#19212B")))
-            card.setPen(QPen(QColor("#398DE5" if generated else "#465363"), 2 if generated else 1))
-            card.setFlag(QGraphicsRectItem.ItemIsSelectable, True)
-            card.setData(0, node_steps.get(node_id))
-            card.setZValue(1)
+            card.setPen(QPen(QColor("#465363"), 1))
+            card.setData(1, generated)
             scene.addItem(card)
+            self._planner_node_items[node_id] = card
 
-            title = QGraphicsTextItem(node["name"])
+            title = QGraphicsTextItem(node["name"], card)
             title.setDefaultTextColor(QColor("#F3F5F8"))
             title.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
-            title.setPos(x + 150, y + 10)
+            title.setPos(150, 10)
             title.setAcceptedMouseButtons(Qt.NoButton)
-            title.setZValue(3)
-            scene.addItem(title)
+            title.setZValue(2)
 
             sex = node.get("sex", "unknown")
             sex_label = sex.upper() if sex in ("male", "female") else ""
             origin_label = f"GENERATION {node['generation']}" if generated else "LIBRARY CREATURE"
             if sex_label:
                 origin_label += f" · {sex_label}"
-            subtitle = QGraphicsTextItem(origin_label)
+            subtitle = QGraphicsTextItem(origin_label, card)
             subtitle.setDefaultTextColor(QColor("#91A1B5"))
             subtitle.setFont(QFont("Segoe UI", 8))
-            subtitle.setPos(x + 150, y + 34)
+            subtitle.setPos(150, 34)
             subtitle.setAcceptedMouseButtons(Qt.NoButton)
-            subtitle.setZValue(3)
-            scene.addItem(subtitle)
+            subtitle.setZValue(2)
 
-            portrait_item = QGraphicsPixmapItem()
-            portrait_item.setPos(x + 12, y + 38)
-            portrait_item.setZValue(3)
-            scene.addItem(portrait_item)
+            portrait_item = QGraphicsPixmapItem(card)
+            portrait_item.setPos(12, 38)
+            portrait_item.setZValue(2)
             creature_data = node.get("creature") or {}
             colors = creature_data.get("colors") or {}
             display_colors = {}
@@ -1174,8 +1244,7 @@ class MainWindow(QMainWindow):
             portrait_worker = PortraitWorker(
                 node_id, getattr(self, "_breeding_species_tag", ""),
                 getattr(self, "_breeding_current_species", ""),
-                getattr(self, "_breeding_species_path", ""),
-                display_colors, self
+                getattr(self, "_breeding_species_path", ""), display_colors, self
             )
             self._planner_portrait_workers.append(portrait_worker)
             portrait_worker.completed.connect(
@@ -1192,49 +1261,149 @@ class MainWindow(QMainWindow):
             stat_text = [f"{stat}: {int(stat_points[stat])}" for stat in ("Health", "Stamina", "Weight", "Melee Damage") if stat in stat_points]
             if not stat_text:
                 stat_text = ["Wild stat allocation not simulated"] if generated else ["No stat allocation available"]
-            stats_item = QGraphicsTextItem("\n".join(stat_text))
+            stats_item = QGraphicsTextItem("\n".join(stat_text), card)
             stats_item.setDefaultTextColor(QColor("#C5CEDA"))
             stats_item.setFont(QFont("Segoe UI", 8))
-            stats_item.setPos(x + 150, y + 60)
+            stats_item.setPos(150, 60)
             stats_item.setTextWidth(205)
             stats_item.setAcceptedMouseButtons(Qt.NoButton)
-            stats_item.setZValue(3)
-            scene.addItem(stats_item)
+            stats_item.setZValue(2)
 
-            chip_x, chip_y = x + 12, y + 174
+            chip_x, chip_y = 12, 174
             for region in getattr(self, "_breeding_active_regions", range(6)):
                 color = display_colors.get(region, {})
-                swatch = QGraphicsRectItem(chip_x, chip_y, 43, 16)
+                swatch = QGraphicsRectItem(0, 0, 43, 16, card)
+                swatch.setPos(chip_x, chip_y)
                 swatch.setBrush(QBrush(QColor(color.get("hex", "#303844"))))
                 swatch.setPen(QPen(QColor("#647184"), 1))
-                swatch.setZValue(3)
+                swatch.setZValue(2)
                 swatch.setAcceptedMouseButtons(Qt.NoButton)
-                scene.addItem(swatch)
-                swatch_label = QGraphicsTextItem(f"R{region} · {color.get('ark_color_id', '—')}")
+                swatch_label = QGraphicsTextItem(f"R{region} · {color.get('ark_color_id', '—')}", card)
                 swatch_label.setDefaultTextColor(QColor("#AEB8C8"))
                 swatch_label.setFont(QFont("Segoe UI", 7))
                 swatch_label.setPos(chip_x, chip_y + 17)
                 swatch_label.setAcceptedMouseButtons(Qt.NoButton)
-                swatch_label.setZValue(3)
-                scene.addItem(swatch_label)
+                swatch_label.setZValue(2)
                 chip_x += 58
-            if generated and first_item is None:
-                first_item = card
 
-        scene.setSceneRect(scene.itemsBoundingRect().adjusted(-60, -60, 60, 60))
+        for step in steps:
+            probability = float(step.get("conditional_probability", 0.0))
+            child_item = self._planner_node_items[step["offspring"]["node_id"]]
+            for parent in (step["male"], step["female"]):
+                parent_item = self._planner_node_items[parent["node_id"]]
+                PlannerEdgeItem(parent_item, child_item, probability)
+                # The edge is added to the scene after construction so it sits behind cards.
+                edge = parent_item.edges[-1]
+                scene.addItem(edge)
+
+        highlighted = set(restore.get("highlighted", []))
+        for node_id in highlighted:
+            item = self._planner_node_items.get(node_id)
+            if item:
+                item.highlighted = True
+                item.setPen(QPen(QColor("#42D878"), 4))
+        scene.setSceneRect(-10000000, -10000000, 20000000, 20000000)
         self.breeding_plan_view.fit_scene()
+        self._planner_restore_state = None
+        first_item = next((item for item in self._planner_node_items.values()
+                           if item.data(0) and item.data(0)["offspring"]["generation"] == 1), None)
         if first_item is not None:
             first_item.setSelected(True)
         self.breeding_plan_detail.setText(
             f"{plan['generations']} generation(s) · {plan['probability']:.1%} chance of the target colors"
         )
 
-    def apply_planner_portrait(self, item, image_bytes, render_id):
-        if render_id != getattr(self, "_planner_render_id", 0) or not image_bytes:
+    def _read_saved_planners(self):
+        try:
+            data = json.loads(self._planner_store_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def _write_saved_planners(self):
+        self._planner_store_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self._planner_store_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self._saved_planners, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(self._planner_store_path)
+
+    def _refresh_saved_planner_combo(self, selected=None):
+        if not hasattr(self, "planner_saved_combo"):
             return
-        pixmap = QPixmap()
-        if pixmap.loadFromData(image_bytes, "PNG"):
-            item.setPixmap(pixmap.scaled(126, 124, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.planner_saved_combo.blockSignals(True)
+        self.planner_saved_combo.clear()
+        self.planner_saved_combo.addItems(sorted(self._saved_planners, key=str.casefold))
+        if selected:
+            index = self.planner_saved_combo.findText(selected)
+            if index >= 0:
+                self.planner_saved_combo.setCurrentIndex(index)
+        self.planner_saved_combo.blockSignals(False)
+
+    def _current_planner_snapshot(self):
+        if not getattr(self, "_breeding_plan", None):
+            QMessageBox.information(self, "Save planner", "Choose target colors and generate a breeding plan first.")
+            return None
+        positions = {node_id: [round(item.pos().x(), 2), round(item.pos().y(), 2)]
+                     for node_id, item in self._planner_node_items.items()}
+        highlighted = [node_id for node_id, item in self._planner_node_items.items() if item.highlighted]
+        return {"species": self._breeding_current_species,
+                "targets": {str(k): int(v) for k, v in self._breeding_targets.items()},
+                "positions": positions, "highlighted": highlighted}
+
+    def save_breeding_planner(self):
+        snapshot = self._current_planner_snapshot()
+        if snapshot is None:
+            return
+        name, ok = QInputDialog.getText(self, "Save planner", "Planner name:")
+        name = name.strip()
+        if not ok or not name:
+            return
+        existing = next((key for key in self._saved_planners if key.casefold() == name.casefold()), None)
+        if existing and QMessageBox.question(self, "Overwrite planner", f"Replace '{existing}'?") != QMessageBox.Yes:
+            return
+        if existing and existing != name:
+            del self._saved_planners[existing]
+        self._saved_planners[name] = snapshot
+        self._write_saved_planners()
+        self._refresh_saved_planner_combo(name)
+
+    def load_breeding_planner(self):
+        name = self.planner_saved_combo.currentText()
+        snapshot = self._saved_planners.get(name)
+        if not snapshot:
+            QMessageBox.information(self, "Load planner", "Select a saved planner first.")
+            return
+        species = snapshot.get("species", "")
+        index = next((i for i in range(self.breeding_species_list.count())
+                      if self.breeding_species_list.item(i).data(Qt.UserRole) == species), -1)
+        if index < 0:
+            QMessageBox.warning(self, "Load planner", "This species is no longer available in your Library.")
+            return
+        self._planner_restore_state = snapshot
+        self.breeding_species_list.setCurrentRow(index)
+        self._breeding_targets = {int(k): int(v) for k, v in snapshot.get("targets", {}).items()}
+        for region in range(6):
+            if region in self._breeding_active_regions:
+                self._update_breeding_region_button(region)
+        self._request_breeding_portrait()
+        self.calculate_color_breeding()
+        self._refresh_saved_planner_combo(name)
+
+    def rename_breeding_planner(self):
+        old_name = self.planner_saved_combo.currentText()
+        if old_name not in self._saved_planners:
+            QMessageBox.information(self, "Rename planner", "Select a saved planner first.")
+            return
+        new_name, ok = QInputDialog.getText(self, "Rename planner", "New name:", text=old_name)
+        new_name = new_name.strip()
+        if not ok or not new_name or new_name == old_name:
+            return
+        collision = next((key for key in self._saved_planners if key.casefold() == new_name.casefold() and key != old_name), None)
+        if collision:
+            QMessageBox.warning(self, "Rename planner", "A planner with that name already exists.")
+            return
+        self._saved_planners[new_name] = self._saved_planners.pop(old_name)
+        self._write_saved_planners()
+        self._refresh_saved_planner_combo(new_name)
 
     def show_breeding_plan_step(self):
         selected = self.breeding_plan_scene.selectedItems()
