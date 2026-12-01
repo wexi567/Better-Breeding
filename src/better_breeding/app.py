@@ -352,6 +352,7 @@ class MainWindow(QMainWindow):
         self.resize(1320, 820)
         self.setMinimumSize(980, 650)
         self.build_ui()
+        self.apply_color_theme(self.settings.get("theme", "Midnight Blue"))
         self.refresh()
         self.configure_watcher()
 

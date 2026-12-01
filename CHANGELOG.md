@@ -1,9 +1,3 @@
-## 0.1.35
-- Removed Movement Speed from planner node summaries and hid the separate stats table beneath the pedigree planner.
-- Expanded Quick Color to six independent Any Region filters plus six numbered region filters; multiple Any Region color requirements are combined.
-- Added six selectable color themes in Settings, persisted and applied immediately.
-- Moved Color Breeding database reads, raw export parsing and color extraction to a background worker.
-
 ## 0.1.34
 - Changed first-time Color Breeding library preparation to process exports in small GUI event-loop batches, keeping the interface responsive while species data is prepared.
 - Restricted planner stat previews and cards to ARK breedable stats: Health, Stamina, Oxygen, Food, Weight, Melee Damage and Movement Speed; Water and Temperature are excluded.
