@@ -1,3 +1,10 @@
+## 0.1.40
+- Color Breeding and Quick Color pickers now use the complete ASA color palette, not only colors already present in imported Library creatures.
+- Quick Color limits original founders to six, preserves male/female representation where required, and evaluates a much smaller bounded candidate shortlist through the multi-generation planner.
+- Quick Color Any Region swatches now use the same square dimensions, contrast and hover styling as numbered region swatches.
+- Quick Color results reflow into a compact grid after filtering; hidden cards no longer leave blank holes.
+- Library and Last 15 now use consistent creature cards with portrait thumbnails, species, creature name, level and sex.
+- Moved the Library and Last 15 delete controls to the top-right of the selected creature detail cards.
 ## 0.1.39
 - Quick Color now builds and renders its result cards once per species; changing region or Any Region filters only toggles cached card visibility and no longer destroys/recreates up to 48 cards or restarts portrait rendering.
 - Theme switching now recolors existing locally styled portrait canvases, planner cards and tab surfaces, and subsequent theme changes correctly replace the previous palette.
