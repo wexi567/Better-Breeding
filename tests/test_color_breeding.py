@@ -132,3 +132,29 @@ def test_sexless_quick_color_uses_distinct_unknown_sex_parents():
     proposals = rank_quick_color_pairs([first, second], [0, 1], allow_sexless=True)
     assert len(proposals) == 1
     assert {proposals[0]["male"]["name"], proposals[0]["female"]["name"]} == {"A", "B"}
+
+
+def test_solid_color_lines_prioritize_creatures_with_most_matching_regions():
+    from better_breeding.breeding import rank_solid_color_lines
+    creatures = [
+        {"name": "Mixed", "colors": {"0": {"ark_color_id": 1}, "1": {"ark_color_id": 2},
+                                      "2": {"ark_color_id": 3}, "3": {"ark_color_id": 4}}},
+        {"name": "Solid", "colors": {"0": {"ark_color_id": 8}, "1": {"ark_color_id": 8},
+                                      "2": {"ark_color_id": 8}, "3": {"ark_color_id": 9}}},
+        {"name": "Mostly solid", "colors": {"0": {"ark_color_id": 5}, "1": {"ark_color_id": 5},
+                                              "2": {"ark_color_id": 5}, "3": {"ark_color_id": 5}}},
+    ]
+    ranked = rank_solid_color_lines(creatures, [0, 1, 2, 3])
+    assert [item["creature"]["name"] for item in ranked] == ["Mostly solid", "Solid", "Mixed"]
+    assert ranked[0]["dominant_count"] == 4
+    assert ranked[1]["dominant_color_id"] == 8
+    assert ranked[1]["dominant_count"] == 3
+
+
+def test_solid_color_lines_ignore_missing_regions():
+    from better_breeding.breeding import rank_solid_color_lines
+    creatures = [{"name": "Partial", "colors": {"0": {"ark_color_id": 7}, "2": {"ark_color_id": 7}}}]
+    ranked = rank_solid_color_lines(creatures, [0, 1, 2, 3])
+    assert len(ranked) == 1
+    assert ranked[0]["region_count"] == 2
+    assert ranked[0]["dominant_count"] == 2

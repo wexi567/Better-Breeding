@@ -63,11 +63,14 @@ class CreatureDatabase:
 
     @classmethod
     def _generate_display_name(cls, used):
-        available = [(first, second) for first in _NAME_ADJECTIVES for second in _NAME_NOUNS
-                     if f"{first} {second}".casefold() not in used]
-        if available:
-            first, second = secrets.choice(available)
-            return f"{first} {second}"
+        # Sample candidates directly instead of rebuilding every possible name
+        # for each migrated row; startup cost stays effectively constant per row.
+        for _ in range(256):
+            first = secrets.choice(_NAME_ADJECTIVES)
+            second = secrets.choice(_NAME_NOUNS)
+            candidate = f"{first} {second}"
+            if candidate.casefold() not in used:
+                return candidate
         # Preserve the two-part format even for unusually large libraries.
         while True:
             first = secrets.choice(_NAME_ADJECTIVES)

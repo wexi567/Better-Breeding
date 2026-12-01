@@ -289,3 +289,32 @@ def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2
     collect(best)
     return {"probability": best["probability"], "generations": best["generation"],
             "target_regions": regions, "steps": ordered_steps, "offspring": best}
+
+
+def rank_solid_color_lines(creatures, regions):
+    """Rank Library creatures by how many active regions share one ARK color."""
+    regions = tuple(sorted(int(region) for region in regions))
+    ranked = []
+    for creature in creatures:
+        colors, counts = {}, {}
+        for region in regions:
+            color = _region_color(creature, region)
+            color_id = color.get("ark_color_id")
+            if color_id is None:
+                continue
+            color_id = int(color_id)
+            colors[region] = color
+            counts[color_id] = counts.get(color_id, 0) + 1
+        if not counts:
+            continue
+        dominant_id, dominant_count = min(counts.items(), key=lambda item: (-item[1], item[0]))
+        ranked.append({
+            "creature": creature, "colors": colors, "dominant_color_id": dominant_id,
+            "dominant_count": dominant_count, "region_count": len(colors),
+            "solid_ratio": dominant_count / max(1, len(colors)),
+        })
+    ranked.sort(key=lambda item: (
+        -item["dominant_count"], -item["solid_ratio"], -item["region_count"],
+        str(item["creature"].get("name", "")).casefold()
+    ))
+    return ranked

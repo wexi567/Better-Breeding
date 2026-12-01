@@ -159,13 +159,14 @@ def test_export_filenames_get_persistent_display_names():
     assert 'display_name=COALESCE(creatures.display_name,excluded.display_name)' in database
 
 
-def test_quick_color_tab_ranks_five_new_color_combinations_and_has_uniformity_option():
+def test_quick_color_is_a_visual_gallery_ranked_by_solid_region_colors():
     source = APP.read_text(encoding="utf-8")
     assert 'self.main_tabs.addTab(page, "Quick Color")' in source
-    assert 'QCheckBox("Prefer more regions with the same color")' in source
-    assert 'rank_quick_color_pairs(' in source and 'allow_sexless=allow_sexless' in source
-    assert 'self.quick_color_table.setHorizontalHeaderLabels' in source
-    assert 'def show_quick_color_selection(self):' in source
+    assert 'self.quick_color_grid = QGridLayout(self.quick_color_grid_host)' in source
+    assert 'rank_solid_color_lines(creatures, regions)' in source
+    assert 'Dominant color ID' in source
+    assert 'def apply_quick_color_gallery_portrait' in source
+    assert 'quick_color_table' not in source
 
 
 
