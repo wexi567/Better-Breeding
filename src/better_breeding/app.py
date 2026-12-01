@@ -843,9 +843,7 @@ class MainWindow(QMainWindow):
         self._quick_color_regions = regions
         normalized_species = (species or "").replace(" ", "").replace("-", "").lower()
         allow_sexless = "maelizard" in normalized_species or "maeguana" in normalized_species
-        self._quick_color_variants = rank_quick_color_variants(
-            creatures, regions, allow_sexless=allow_sexless, limit=120
-        )
+        self._quick_color_variants = rank_quick_color_variants(creatures, regions, allow_sexless=allow_sexless, limit=120)
         self.quick_color_region_filter.blockSignals(True)
         self.quick_color_region_filter.clear()
         self.quick_color_region_filter.addItem("Any region", -1)
