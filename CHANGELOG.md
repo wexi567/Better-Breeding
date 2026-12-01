@@ -1,3 +1,10 @@
+## 0.1.37
+- Added a persistent parsed Color Breeding cache in the local app data folder. The cache is reused across tab switches and application restarts, and is rebuilt automatically when the creature library changes.
+- Reworked Quick Color Any Region filters into progressive square swatches: one empty square is shown first, and selecting a color reveals the next optional square, up to six.
+- Changed numbered Quick Color and Color Breeding region selectors into compact square swatches; Color Breeding regions now fit in one row below the target portrait.
+- Added red remove controls to both Library and Last 15 Exports, with confirmation before deleting a creature from the local database.
+- Replaced the saved planner dropdown with a horizontally scrollable gallery showing each planner name and a thumbnail of its target-color creature.
+
 ## 0.1.36
 - Color Breeding now streams each parsed creature into the species list as soon as it is ready, rather than waiting for the entire library to finish.
 - Species list counts render on a real second line; the list stays usable during background loading.
