@@ -390,3 +390,18 @@ def test_saved_planners_are_scrollable_cards_with_target_previews():
     assert 'self._apply_saved_planner_thumbnail' in source
     assert 'def load_breeding_planner(self, name=None):' in source
     assert 'self._selected_saved_planner_name' in source
+
+
+
+def test_quick_color_ranking_runs_in_background_and_uses_multi_generation_routes():
+    source = APP.read_text(encoding="utf-8")
+    assert "class QuickColorRankingWorker(QThread)" in source
+    assert "limit=120, max_generations=4" in source
+    assert "self._quick_color_rank_workers.append(worker)" in source
+    assert "def _finish_quick_color_ranking(self, token, variants):" in source
+    assert "founders:" in source
+
+
+def test_saved_planner_thumbnail_workers_are_initialized_before_gallery_refresh():
+    source = APP.read_text(encoding="utf-8")
+    assert source.index("self._saved_planner_thumb_workers = []") < source.index("self._refresh_saved_planner_combo()")
