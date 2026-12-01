@@ -2,7 +2,7 @@ from __future__ import annotations
 import csv, json, sys, math
 from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve, QPointF
-from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush, QPolygonF, QPainter, QCursor
+from PySide6.QtGui import QPixmap, QIcon, QFont, QColor, QPen, QBrush, QPolygonF, QPainter, QCursor
 from io import BytesIO
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QComboBox,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem,QGraphicsPixmapItem,QInputDialog)
 from better_breeding import __version__
@@ -861,26 +861,31 @@ class MainWindow(QMainWindow):
             return
         creatures = self._breeding_species.get(self._quick_color_species, [])
         selected_region = self.quick_color_region_filter.currentData()
-        region_ids, any_ids = set(), set()
+        region_colors, any_colors = {}, {}
         for creature in creatures:
             for region in self._quick_color_regions:
-                color_id = (creature.get("colors", {}).get(str(region), {}) or {}).get("ark_color_id")
-                if color_id is not None:
-                    any_ids.add(int(color_id))
-                    if selected_region is not None and int(selected_region) == region:
-                        region_ids.add(int(color_id))
+                color = creature.get("colors", {}).get(str(region), {}) or {}
+                color_id = color.get("ark_color_id")
+                if color_id is None:
+                    continue
+                color_id = int(color_id)
+                any_colors.setdefault(color_id, color)
+                if selected_region is not None and int(selected_region) == region:
+                    region_colors.setdefault(color_id, color)
         def refill(combo, values):
             previous = combo.currentData()
             combo.blockSignals(True)
             combo.clear()
             combo.addItem("Any color", -1)
-            for color_id in sorted(values):
-                combo.addItem(f"ID {color_id}", color_id)
+            for color_id, color in sorted(values.items()):
+                swatch = QPixmap(22, 14)
+                swatch.fill(QColor(color.get("hex") or "#303844"))
+                combo.addItem(QIcon(swatch), f"ID {color_id}", color_id)
             index = combo.findData(previous)
             combo.setCurrentIndex(index if index >= 0 else 0)
             combo.blockSignals(False)
-        refill(self.quick_color_region_color_filter, region_ids)
-        refill(self.quick_color_any_color_filter, any_ids)
+        refill(self.quick_color_region_color_filter, region_colors)
+        refill(self.quick_color_any_color_filter, any_colors)
 
     def apply_quick_color_filters(self, *_):
         variants = getattr(self, "_quick_color_variants", [])
