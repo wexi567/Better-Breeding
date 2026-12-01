@@ -87,7 +87,9 @@ def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
     assert 'self.breeding_species_list.currentItemChanged.connect(self.show_color_breeding_species)' in source
     assert 'get_active_color_regions(' in source
     assert 'grid.addWidget(tile, index // 5, index % 5)' in source
-    assert 'rank_breeding_pairs(creatures, targets, 12, allow_sexless=allow_sexless)' in source
+    assert 'plan_color_breeding(' in source
+    assert 'allow_sexless=allow_sexless' in source
+    assert 'self._breeding_pairs = []' in source
     assert 'if (len(creatures) < 2) if allow_sexless else (not males or not females):' in source
     assert 'self.main_tabs.addTab(page, "Library")' in source
     assert 'points_heading = QLabel' not in source
