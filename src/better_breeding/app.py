@@ -893,25 +893,22 @@ class MainWindow(QMainWindow):
         clear_targets.clicked.connect(self.clear_quick_color_targets)
         filter_header.addWidget(clear_targets)
         layout.addLayout(filter_header)
-        self.quick_color_any_region_grid = QGridLayout()
+        self.quick_color_any_region_grid = QHBoxLayout()
         self.quick_color_any_region_grid.setSpacing(6)
-        self.quick_color_any_region_buttons = {}
-        for slot in range(6):
-            button = QPushButton(f"Any {slot + 1} · Any")
-            button.setMinimumHeight(36)
-            button.clicked.connect(lambda checked=False, s=slot: self.choose_quick_color_any_region(s))
-            self.quick_color_any_region_grid.addWidget(button, slot // 3, slot % 3)
-            self.quick_color_any_region_buttons[slot] = button
+        self.quick_color_any_region_buttons = []
+        self._quick_color_any_region_targets = []
+        self._rebuild_quick_color_any_region_buttons()
         layout.addLayout(self.quick_color_any_region_grid)
         self.quick_color_region_grid = QGridLayout()
         self.quick_color_region_grid.setContentsMargins(0, 0, 0, 0)
         self.quick_color_region_grid.setSpacing(6)
         self.quick_color_region_buttons = {}
         for region in range(6):
-            button = QPushButton(f"R{region} · Any")
-            button.setMinimumHeight(40)
+            button = QPushButton(f"R{region}")
+            button.setFixedSize(44, 44)
+            button.setToolTip(f"Filter by numbered region {region}")
             button.clicked.connect(lambda checked=False, r=region: self.choose_quick_color_region(r))
-            self.quick_color_region_grid.addWidget(button, region // 3, region % 3)
+            self.quick_color_region_grid.addWidget(button, 0, region)
             self.quick_color_region_buttons[region] = button
 
         layout.addLayout(self.quick_color_region_grid)
@@ -976,7 +973,7 @@ class MainWindow(QMainWindow):
         regions = list(range(6)) if active is None else list(active)
         self._quick_color_regions = regions
         self._quick_color_targets = {}
-        self._quick_color_any_region_targets = list(getattr(self, "_quick_color_any_region_targets", [None] * 6))
+        self._quick_color_any_region_targets = list(getattr(self, "_quick_color_any_region_targets", []))\n        self._rebuild_quick_color_any_region_buttons()
         self._quick_color_color_options = {}
         for region, button in self.quick_color_region_buttons.items():
             enabled = region in regions
@@ -1000,17 +997,18 @@ class MainWindow(QMainWindow):
     def _update_quick_color_region_button(self, region):
         button = self.quick_color_region_buttons[region]
         target = self._quick_color_targets.get(region)
-        if target is None:
-            button.setText(f"R{region} · Any")
-            button.setStyleSheet("")
-            return
-        color = self._quick_color_color_options.get(region, {}).get(target, {})
-        button.setText(f"R{region} · ID {target}")
+        button.setText(f"R{region}")
+        color = self._quick_color_color_options.get(region, {}).get(target, {}) if target is not None else {}
         hex_color = color.get("hex")
         if hex_color:
-            button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:#111318; border:2px solid #398DE5; font-weight:600; }}")
+            qcolor = QColor(hex_color)
+            luminance = (0.299*qcolor.red() + 0.587*qcolor.green() + 0.114*qcolor.blue()) / 255
+            foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
+            button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:{foreground}; border:2px solid #398DE5; border-radius:5px; font-weight:700; }}")
+            button.setToolTip(f"Region {region} · Color ID {target}")
         else:
-            button.setStyleSheet("border:2px solid #398DE5;")
+            button.setStyleSheet("")
+            button.setToolTip(f"Region {region} · Any color")
 
     def choose_quick_color_region(self, region):
         options = self._quick_color_color_options.get(region, {})
@@ -1073,6 +1071,34 @@ class MainWindow(QMainWindow):
         popup.move(x, y)
         popup.show()
 
+    def _rebuild_quick_color_any_region_buttons(self):
+        if not hasattr(self, "quick_color_any_region_grid"):
+            return
+        while self.quick_color_any_region_grid.count():
+            item = self.quick_color_any_region_grid.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self.quick_color_any_region_buttons = []
+        targets = getattr(self, "_quick_color_any_region_targets", [])
+        # One empty slot is always visible; each selected color reveals the next slot.
+        slot_count = min(6, len(targets) + 1)
+        for slot in range(slot_count):
+            target = targets[slot] if slot < len(targets) else None
+            button = QPushButton("+" if target is None else str(target))
+            button.setFixedSize(44, 44)
+            button.setToolTip("Choose a color that may appear in any active region" if target is None
+                              else f"Any active region · Color ID {target}")
+            if target is not None:
+                color = next((opts[target] for opts in self._quick_color_color_options.values() if target in opts), {})
+                hex_color = color.get("hex", "#343B46")
+                button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:#FFFFFF; border:2px solid #398DE5; border-radius:5px; font-weight:700; }}")
+            else:
+                button.setStyleSheet("QPushButton { border:1px dashed #657080; border-radius:5px; font-size:16pt; }")
+            button.clicked.connect(lambda checked=False, s=slot: self.choose_quick_color_any_region(s))
+            self.quick_color_any_region_grid.addWidget(button)
+            self.quick_color_any_region_buttons.append(button)
+
     def choose_quick_color_any_region(self, slot):
         options = {}
         for group in self._quick_color_color_options.values():
@@ -1084,19 +1110,27 @@ class MainWindow(QMainWindow):
         popup.setObjectName("Panel")
         popup.setFixedWidth(5 * 58 + 46)
         outer = QVBoxLayout(popup)
-        clear = QPushButton("Clear this Any Region filter")
+        clear = QPushButton("Remove this filter")
         outer.addWidget(clear)
         host = QWidget()
         grid = QGridLayout(host)
         grid.setSpacing(5)
-        targets = getattr(self, "_quick_color_any_region_targets", [None] * 6)
+        targets = getattr(self, "_quick_color_any_region_targets", [])
         selected = targets[slot] if slot < len(targets) else None
         def pick(value):
             popup.close()
-            while len(self._quick_color_any_region_targets) < 6:
-                self._quick_color_any_region_targets.append(None)
-            self._quick_color_any_region_targets[slot] = None if value is None else int(value)
-            self._update_quick_color_any_region_buttons()
+            targets = list(getattr(self, "_quick_color_any_region_targets", []))
+            if value is None:
+                if slot < len(targets):
+                    targets.pop(slot)
+            else:
+                while len(targets) <= slot:
+                    targets.append(None)
+                targets[slot] = int(value)
+            while targets and targets[-1] is None:
+                targets.pop()
+            self._quick_color_any_region_targets = targets[:6]
+            self._rebuild_quick_color_any_region_buttons()
             self.apply_quick_color_filters()
         clear.clicked.connect(lambda: pick(None))
         for index, (color_id, data) in enumerate(sorted(options.items())):
@@ -1121,20 +1155,11 @@ class MainWindow(QMainWindow):
         popup.show()
 
     def _update_quick_color_any_region_buttons(self):
-        targets = getattr(self, "_quick_color_any_region_targets", [None] * 6)
-        for slot, button in self.quick_color_any_region_buttons.items():
-            target = targets[slot] if slot < len(targets) else None
-            if target is None:
-                button.setText(f"Any {slot+1} · Any")
-                button.setStyleSheet("")
-            else:
-                color = next((opts[target] for opts in self._quick_color_color_options.values() if target in opts), {})
-                button.setText(f"Any {slot+1} · ID {target}")
-                button.setStyleSheet(f"background:{color['hex']};color:#111318;border:2px solid #398DE5;" if color.get("hex") else "border:2px solid #398DE5;")
+        self._rebuild_quick_color_any_region_buttons()
 
     def clear_quick_color_targets(self):
         self._quick_color_targets = {}
-        self._quick_color_any_region_targets = [None] * 6
+        self._quick_color_any_region_targets = []
         for region in self._quick_color_regions:
             self._update_quick_color_region_button(region)
         self._update_quick_color_any_region_buttons()
