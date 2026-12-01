@@ -2836,6 +2836,19 @@ class MainWindow(QMainWindow):
         else:
             self._library_data_dirty = True
 
+    def clear_detail(self):
+        self._recent_selected_id = None
+        if hasattr(self, "recent_delete_button"):
+            self.recent_delete_button.setEnabled(False)
+        self.detail_title.setText("Select a creature")
+        self.detail_sub.setText("Imported creatures remain in your local library between sessions.")
+        self.creature_meta.setText("Imprint: —    •    Mutations: —")
+        self.portrait.setPixmap(QPixmap())
+        self.portrait.setText("Species portrait not installed")
+        self.points_table.setRowCount(0)
+        self.allocation_summary.setText("Stat point allocation will appear here.")
+        self.color_labels and self.set_color_swatches(self.color_labels, self.color_region_labels, {})
+
     def show_selected(self):
         item = self.table.currentItem()
         if item is None:
