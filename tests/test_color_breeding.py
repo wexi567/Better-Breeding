@@ -185,3 +185,23 @@ def test_quick_color_variants_exclude_combinations_already_in_library():
     child_existing = {"sex": "female", "colors": {"0": {"ark_color_id": 1}}}
     variants = rank_quick_color_variants([male, female, child_existing], [0])
     assert all(item["combo"][0] != 1 for item in variants)
+
+
+
+def test_quick_color_variants_can_require_multi_generation_breeding_from_full_library():
+    from better_breeding.breeding import rank_quick_color_variants
+    m1 = creature("Male", "Founder M1", {"0": {"ark_color_id": 79}, "1": {"ark_color_id": 1}})
+    f1 = creature("Female", "Founder F1", {"0": {"ark_color_id": 1}, "1": {"ark_color_id": 1}})
+    m2 = creature("Male", "Founder M2", {"0": {"ark_color_id": 1}, "1": {"ark_color_id": 79}})
+    variants = rank_quick_color_variants([m1, f1, m2], [0, 1], max_generations=4)
+    target = next(item for item in variants if item["combo"] == {0: 79, 1: 79})
+    assert target["generations"] == 2
+    assert len(target["steps"]) == 2
+    founders = {
+        parent["name"]
+        for step in target["steps"]
+        for parent in (step["male"], step["female"])
+        if parent["generation"] == 0
+    }
+    assert founders == {"Founder M1", "Founder F1", "Founder M2"}
+    assert target["probability"] > 0
