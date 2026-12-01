@@ -1,7 +1,7 @@
 ## 0.1.30
 - Reworked Quick Color into a visual gallery of Library color lines, prioritizing creatures with the highest number and proportion of matching active-region colors.
 - Each color-line card shows the creature portrait, dominant ARK color ID, region coverage and individual active-region swatches.
-- Moved DinoExports folder scanning to a background thread and stopped reparsing the entire existing export folder during application startup.
+- Moved the initial and recurring DinoExports folder scans to a background thread, preserving auto-import of existing exports without blocking the GUI during recursive discovery.
 - Optimized persistent display-name migration to generate unique aliases without rebuilding the full candidate-name pool for every creature.
 - Hardened the planner stat preview so the selected first-generation offspring always populates the table, including explicit unavailable values when parent stat points are missing.
 

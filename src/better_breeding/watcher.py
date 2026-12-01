@@ -14,7 +14,6 @@ class ExportWatcher(QThread):
         self.seen = {}
         self.pending = {}
         self._running = False
-        self._baseline_pending = True
 
     def start(self, priority=QThread.InheritPriority):
         self._running = True
@@ -29,17 +28,12 @@ class ExportWatcher(QThread):
         self.folder = Path(folder) if folder else Path()
         self.seen.clear()
         self.pending.clear()
-        self._baseline_pending = True
 
     def run(self):
         while self._running:
-            if self._baseline_pending:
-                # Existing exports are already represented in the local library;
-                # establish a baseline without reparsing the entire folder at startup.
-                self.seen = self._snapshot()
-                self._baseline_pending = False
-            else:
-                self.scan()
+            # The recursive scan runs here, never on the GUI thread. The initial
+            # scan still discovers existing exports so auto-import behavior is preserved.
+            self.scan()
             self.msleep(self.interval_ms)
 
     def scan(self):
