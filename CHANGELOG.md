@@ -1,3 +1,9 @@
+## 0.1.39
+- Quick Color now builds and renders its result cards once per species; changing region or Any Region filters only toggles cached card visibility and no longer destroys/recreates up to 48 cards or restarts portrait rendering.
+- Theme switching now recolors existing locally styled portrait canvases, planner cards and tab surfaces, and subsequent theme changes correctly replace the previous palette.
+- Removed the redundant Saved Planners heading and increased saved target portrait thumbnails and cards by approximately 50%.
+- Moved the Library delete action out of the creature list rows into the selected-creature detail footer, keeping the list and scrollbar layout clean.
+
 ## 0.1.38
 - Fixed saved planner target thumbnails by initializing and retaining their portrait workers, then refreshing previews after the Library cache is ready.
 - Aligned Quick Color numbered region squares in a compact horizontal row.
