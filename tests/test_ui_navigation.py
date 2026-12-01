@@ -215,3 +215,9 @@ def test_each_parent_offspring_arrow_displays_conditional_probability():
     assert 'self.label = QGraphicsTextItem(f"{self.probability:.0%}", self)' in source
     assert 'probability = float(step.get("conditional_probability", 0.0))' in source
     assert 'PlannerEdgeItem(parent_item, child_item, probability)' in source
+
+
+def test_planner_tracks_actual_fit_zoom_for_save_and_restore():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self._zoom = self.transform().m11()' in source
+    assert '"zoom": self.breeding_plan_view._zoom' in source

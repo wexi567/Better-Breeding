@@ -194,7 +194,7 @@ class PedigreeGraphicsView(QGraphicsView):
             bounds = self.scene().itemsBoundingRect().adjusted(-60, -60, 60, 60)
             self.resetTransform()
             self.fitInView(bounds, Qt.KeepAspectRatio)
-            self._zoom = 1.0
+            self._zoom = self.transform().m11()
 
 
 class ImportDialog(QDialog):
