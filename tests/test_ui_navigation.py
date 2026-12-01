@@ -143,7 +143,7 @@ def test_color_breeding_stat_preview_contains_only_integer_points():
     source = APP.read_text(encoding="utf-8")
     assert 'QTableWidget(0, 3)' in source
     assert '["Stat", "Male points", "Female points"]' in source
-    assert 'float(male_value).is_integer()' in source
+    assert 'float(value).is_integer()' in source
     assert 'Higher value' not in source
     assert 'ASA WILD STAT INHERITANCE' not in source
 
