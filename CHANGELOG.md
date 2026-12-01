@@ -1,9 +1,3 @@
-## 0.1.32
-- Added live Quick Color filters for a selected region/color and for a color appearing in any active region; both filters can be combined.
-- Reduced Quick Color gallery work by caching species data, limiting the initial variant calculation and rendering fewer portraits per refresh.
-- Restored planner stat allocations by deriving missing breeding data from the original raw export when older stored payloads lack calculated stat points.
-- Improved planner text visibility and layout for species names, individual names and stat previews.
-
 ## 0.1.31
 - Fixed startup stalls by establishing a background baseline for existing DinoExports; auto-import now processes only files created or changed after startup/folder selection.
 - Reworked Quick Color to enumerate possible new offspring color combinations from Library parent pairs, deduplicate variants, and rank the most solid (most active regions sharing one color) first.

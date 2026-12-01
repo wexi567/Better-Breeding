@@ -270,6 +270,8 @@ class QuickColorGalleryWorker(QThread):
                     self.completed.emit(index, None, "No ASA portrait found for this species")
                 return
             for index, colors in self.variants:
+                if self.isInterruptionRequested():
+                    break
                 try:
                     rendered = render_portrait(art[0], art[1], colors)
                     if rendered is None:
@@ -795,6 +797,8 @@ class MainWindow(QMainWindow):
         self._quick_color_workers = []
         self._quick_color_portrait_request_id = 0
         self._quick_color_card_labels = {}
+        self._quick_color_portrait_cache = {}
+        self._quick_color_render_keys = {}
         self.quick_color_page = page
         self._quick_color_data_loaded = False
         self.main_tabs.addTab(page, "Quick Color")
@@ -897,6 +901,8 @@ class MainWindow(QMainWindow):
     def _render_quick_color_variants(self, variants):
         self._quick_color_portrait_request_id += 1
         render_id = self._quick_color_portrait_request_id
+        for worker in tuple(self._quick_color_workers):
+            worker.requestInterruption()
         while self.quick_color_grid.count():
             item = self.quick_color_grid.takeAt(0)
             widget = item.widget()
@@ -963,22 +969,36 @@ class MainWindow(QMainWindow):
             self.quick_color_grid.addWidget(card, index // 3, index % 3)
             self._quick_color_card_labels[index] = portrait
 
-        first = self._breeding_species.get(self._quick_color_species, [{}])[0]
-        worker = QuickColorGalleryWorker(
-            first.get("species_tag", ""), self._quick_color_species, first.get("species_path", ""),
-            [(index, variant["colors"]) for index, variant in enumerate(shown)], self
-        )
-        self._quick_color_workers.append(worker)
-        worker.completed.connect(
-            lambda index, image_bytes, message, token=render_id:
+        self._quick_color_render_keys = {
+            index: tuple(sorted(variant["combo"].items())) for index, variant in enumerate(shown)
+        }
+        missing = []
+        for index, variant in enumerate(shown):
+            cache_key = self._quick_color_render_keys[index]
+            image_bytes = self._quick_color_portrait_cache.get(cache_key)
+            if image_bytes:
                 self.apply_quick_color_gallery_portrait(
-                    index, image_bytes, message, self._quick_color_card_labels.get(index), token
+                    index, image_bytes, "", self._quick_color_card_labels.get(index), render_id
                 )
-        )
-        worker.finished.connect(
-            lambda w=worker: self._quick_color_workers.remove(w) if w in self._quick_color_workers else None
-        )
-        worker.start()
+            else:
+                missing.append((index, variant["colors"]))
+        if missing:
+            first = self._breeding_species.get(self._quick_color_species, [{}])[0]
+            worker = QuickColorGalleryWorker(
+                first.get("species_tag", ""), self._quick_color_species, first.get("species_path", ""),
+                missing, self
+            )
+            self._quick_color_workers.append(worker)
+            worker.completed.connect(
+                lambda index, image_bytes, message, token=render_id:
+                    self.apply_quick_color_gallery_portrait(
+                        index, image_bytes, message, self._quick_color_card_labels.get(index), token
+                    )
+            )
+            worker.finished.connect(
+                lambda w=worker: self._quick_color_workers.remove(w) if w in self._quick_color_workers else None
+            )
+            worker.start()
 
     def select_quick_color_variant(self, variant):
         """Send a selected Quick Color offspring combination to Color Breeding."""
@@ -1004,6 +1024,9 @@ class MainWindow(QMainWindow):
         if render_id != self._quick_color_portrait_request_id or label is None:
             return
         if image_bytes:
+            cache_key = getattr(self, "_quick_color_render_keys", {}).get(creature_id)
+            if cache_key is not None:
+                self._quick_color_portrait_cache[cache_key] = image_bytes
             pixmap = QPixmap()
             if pixmap.loadFromData(image_bytes, "PNG"):
                 label.setPixmap(pixmap.scaled(label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
@@ -1383,7 +1406,7 @@ class MainWindow(QMainWindow):
             species_name = node.get("species") or creature_data.get("species") or self._breeding_current_species or "Creature"
             title = QGraphicsTextItem(species_name, card)
             title.setDefaultTextColor(QColor("#F3F5F8"))
-            title.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
+            title.setFont(QFont("Segoe UI", 14, QFont.DemiBold))
             title.setPos(146, 10)
             title.setTextWidth(214)
             title.setOpacity(1.0)
@@ -1398,7 +1421,7 @@ class MainWindow(QMainWindow):
                 origin_label += f" · {sex_label}"
             subtitle = QGraphicsTextItem(origin_label, card)
             subtitle.setDefaultTextColor(QColor("#91A1B5"))
-            subtitle.setFont(QFont("Segoe UI", 8))
+            subtitle.setFont(QFont("Segoe UI", 10))
             subtitle.setPos(146, 34)
             subtitle.setTextWidth(214)
             subtitle.setOpacity(1.0)
@@ -1446,7 +1469,7 @@ class MainWindow(QMainWindow):
                 stat_text = ["Wild stat points unavailable"]
             stats_item = QGraphicsTextItem("\n".join(stat_text), card)
             stats_item.setDefaultTextColor(QColor("#C5CEDA"))
-            stats_item.setFont(QFont("Segoe UI", 8))
+            stats_item.setFont(QFont("Segoe UI", 10))
             stats_item.setPos(146, 60)
             stats_item.setTextWidth(214)
             stats_item.setOpacity(1.0)
