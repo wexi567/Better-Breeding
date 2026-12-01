@@ -1,3 +1,9 @@
+## 0.1.29
+- Restored planner-card portraits with a missing asynchronous image-application handler and ensured the selected offspring immediately populates the stat preview.
+- Removed the redundant parent-pair table above the planner; retained the selected-step stat preview below the canvas.
+- Hid both planner scrollbars while preserving hand-drag panning and wheel zoom.
+- Deferred Library, Color Breeding and Quick Color initialization until their tabs are first opened to prevent startup stalls.
+
 ## 0.1.28
 - Added freely movable planner cards; connected parent/offspring arrows and probability labels follow each card while it is dragged.
 - Expanded planner navigation with a large pannable canvas and a wider zoom range.

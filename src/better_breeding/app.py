@@ -172,8 +172,8 @@ class PedigreeGraphicsView(QGraphicsView):
         super().__init__(parent)
         self._zoom = 1.0
         self.setDragMode(QGraphicsView.ScrollHandDrag)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorUnderMouse)
         self.setViewportUpdateMode(QGraphicsView.BoundingRectViewportUpdate)
@@ -427,6 +427,8 @@ class MainWindow(QMainWindow):
         self.build_library_tab()
         self.build_color_breeding_tab()
         self.build_quick_color_tab()
+        self.main_tabs.currentChanged.connect(self._handle_main_tab_changed)
+        self._library_data_dirty = True
         outer.addWidget(self.main_tabs, 1)
         footer = QHBoxLayout()
         footer.addWidget(QLabel("Local-only database  •  Updates via Better Breeding Launcher"))
@@ -647,20 +649,6 @@ class MainWindow(QMainWindow):
 
         right_results = QVBoxLayout()
         right_results.setSpacing(7)
-        self.breeding_pairs_table = QTableWidget(0, 4)
-        self.breeding_pairs_table.setHorizontalHeaderLabels(["Male", "Female", "Target match", "Chance"])
-        self.breeding_pairs_table.verticalHeader().setVisible(False)
-        self.breeding_pairs_table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.breeding_pairs_table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.breeding_pairs_table.setSelectionMode(QTableWidget.SingleSelection)
-        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.breeding_pairs_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.breeding_pairs_table.itemSelectionChanged.connect(self.show_breeding_pair_stats)
-        self.breeding_pairs_table.setMinimumHeight(105)
-        self.breeding_pairs_table.setMaximumHeight(150)
-        right_results.addWidget(self.breeding_pairs_table, 0)
         planner_controls = QHBoxLayout()
         planner_controls.addWidget(QLabel("Saved planners"))
         self.planner_saved_combo = QComboBox()
@@ -708,6 +696,8 @@ class MainWindow(QMainWindow):
         split.setStretchFactor(1, 7)
         split.setSizes([300, 930])
         layout.addWidget(split, 1)
+        self.color_breeding_page = page
+        self._breeding_data_loaded = False
         self._breeding_species = {}
         self._breeding_targets = {}
         self._breeding_pairs = []
@@ -719,7 +709,6 @@ class MainWindow(QMainWindow):
         self._saved_planners = self._read_saved_planners()
         self._refresh_saved_planner_combo()
         self.main_tabs.addTab(page, "Color Breeding")
-        self.refresh_color_breeding()
 
     def build_quick_color_tab(self):
         page = QWidget()
@@ -768,8 +757,9 @@ class MainWindow(QMainWindow):
         self._quick_color_pairs = []
         self._quick_color_workers = []
         self._quick_color_portrait_request_id = 0
+        self.quick_color_page = page
+        self._quick_color_data_loaded = False
         self.main_tabs.addTab(page, "Quick Color")
-        self.refresh_quick_color_species()
 
     def refresh_quick_color_species(self):
         if not hasattr(self, "quick_color_species_combo"):
@@ -914,9 +904,23 @@ class MainWindow(QMainWindow):
             "species_path": payload.get("species_path", ""), "species_tag": payload.get("species_tag", ""),
         }
 
+    def _handle_main_tab_changed(self, index):
+        page = self.main_tabs.widget(index)
+        if page is self.library_page and getattr(self, "_library_data_dirty", True):
+            self.refresh_library()
+        elif page is self.color_breeding_page and not self._breeding_data_loaded:
+            self.refresh_color_breeding()
+        elif page is self.quick_color_page:
+            if not self._breeding_data_loaded:
+                self.refresh_color_breeding()
+            if not self._quick_color_data_loaded:
+                self._quick_color_data_loaded = True
+                self.refresh_quick_color_species()
+
     def refresh_color_breeding(self):
         if not hasattr(self, "breeding_species_list"):
             return
+        self._breeding_data_loaded = True
         query = self.breeding_search.text().strip().casefold()
         groups = {}
         for row in self.db.list():
@@ -941,11 +945,10 @@ class MainWindow(QMainWindow):
             self.show_color_breeding_species(self.breeding_species_list.currentItem(), None)
         else:
             self.breeding_species_title.setText("No species in your library")
-            self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self.breeding_portrait.clear()
             self.breeding_portrait.setText("Your library is empty")
-        if hasattr(self, "quick_color_species_combo"):
+        if getattr(self, "_quick_color_data_loaded", False):
             self.refresh_quick_color_species()
 
     def show_color_breeding_species(self, current, previous=None):
@@ -1123,7 +1126,6 @@ class MainWindow(QMainWindow):
         if not self._breeding_targets:
             self._breeding_plan = None
             self._planner_node_items = {}
-            self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
             self.breeding_plan_scene.clear()
@@ -1137,29 +1139,29 @@ class MainWindow(QMainWindow):
         if (len(creatures) < 2) if allow_sexless else (not males or not females):
             self._breeding_plan = None
             self._planner_node_items = {}
-            self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
             self.breeding_plan_scene.clear()
             self.breeding_plan_detail.setText("At least two creatures are required." if allow_sexless else "Both sexes are required.")
             return
-        self.breeding_pairs_table.setHorizontalHeaderLabels(
-            ["Parent 1", "Parent 2", "Target match", "Chance"]
-            if allow_sexless else ["Male", "Female", "Target match", "Chance"]
-        )
-        self._breeding_pairs = rank_breeding_pairs(creatures, targets, 12, allow_sexless=allow_sexless)
-        self.breeding_pairs_table.setRowCount(len(self._breeding_pairs))
-        for row_index, pair in enumerate(self._breeding_pairs):
-            region_text = " · ".join(f"R{region}: {chance:.0%}" for region, chance in sorted(pair["regions"].items()))
-            values = [pair["male"]["name"], pair["female"]["name"], region_text or "—", f"{pair['probability']:.1%}"]
-            for col, value in enumerate(values):
-                self.breeding_pairs_table.setItem(row_index, col, QTableWidgetItem(value))
-        self.breeding_pairs_table.selectRow(0)
-        self.show_breeding_pair_stats()
+        self._breeding_pairs = []
         self._breeding_plan = plan_color_breeding(
             creatures, targets, max_generations=4, allow_sexless=allow_sexless
         )
         self.render_breeding_plan()
+
+    def apply_planner_portrait(self, item, image_bytes, render_id):
+        """Apply an asynchronously rendered portrait to its planner card."""
+        if render_id != getattr(self, "_planner_render_id", None) or not image_bytes:
+            return
+        pixmap = QPixmap()
+        if not pixmap.loadFromData(image_bytes, "PNG"):
+            return
+        try:
+            item.setPixmap(pixmap.scaled(126, 126, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        except RuntimeError:
+            # The scene may have been rebuilt while this worker was finishing.
+            return
 
     def render_breeding_plan(self):
         self._planner_render_id = getattr(self, "_planner_render_id", 0) + 1
@@ -1312,6 +1314,7 @@ class MainWindow(QMainWindow):
                            if node.get("generation") == 1), None)
         if first_item is not None:
             first_item.setSelected(True)
+            self.show_breeding_plan_step()
         self.breeding_plan_detail.setText(
             f"{plan['generations']} generation(s) · {plan['probability']:.1%} chance of the target colors"
         )
@@ -1448,14 +1451,6 @@ class MainWindow(QMainWindow):
             for col, value in enumerate((name, male_points, female_points)):
                 self.breeding_stats_table.setItem(row_index, col, QTableWidgetItem(value))
             self.breeding_stats_table.setRowHeight(row_index, 20)
-
-    def show_breeding_pair_stats(self):
-        row = self.breeding_pairs_table.currentRow()
-        if row < 0 or row >= len(self._breeding_pairs):
-            self.breeding_stats_table.setRowCount(0)
-            return
-        pair = self._breeding_pairs[row]
-        self._populate_breeding_stats(pair["male"], pair["female"])
 
     @staticmethod
     def display_sex(species, sex):
@@ -1633,6 +1628,7 @@ class MainWindow(QMainWindow):
     def refresh_library(self):
         if not hasattr(self, "library_list"):
             return
+        self._library_data_dirty = False
         query = self.library_search.text() if hasattr(self, "library_search") else ""
         rows = self.db.list(query)
         self.library_count.setText(f"{len(rows)} creatures")
@@ -1891,7 +1887,10 @@ class MainWindow(QMainWindow):
                 self.table.selectRow(r)
         if not rows or (not select_id and not self.table.selectionModel().selectedRows()):
             self.clear_detail()
-        self.refresh_library()
+        if self.main_tabs.currentWidget() is self.library_page:
+            self.refresh_library()
+        else:
+            self._library_data_dirty = True
 
     def clear_detail(self):
         self._portrait_request_id = None

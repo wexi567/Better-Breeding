@@ -175,10 +175,11 @@ def test_rock_drake_uses_five_active_color_regions():
     assert regions["blueprints"]["/game/aberration/dinos/rockdrake/rockdrake_character_bp.rockdrake_character_bp"] == expected
 
 
-def test_planner_canvas_has_expanded_zoom_and_two_axis_scrollbars():
+def test_planner_canvas_hides_scrollbars_but_keeps_hand_pan_and_zoom():
     source = APP.read_text(encoding="utf-8")
-    assert 'setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)' in source
-    assert 'setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)' in source
+    assert 'setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)' in source
+    assert 'setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)' in source
+    assert 'QGraphicsView.ScrollHandDrag' in source
     assert '0.005 <= next_zoom <= 100.0' in source
 
 
@@ -221,3 +222,33 @@ def test_planner_tracks_actual_fit_zoom_for_save_and_restore():
     source = APP.read_text(encoding="utf-8")
     assert 'self._zoom = self.transform().m11()' in source
     assert '"zoom": self.breeding_plan_view._zoom' in source
+
+
+def test_planner_portraits_are_applied_to_cards():
+    source = APP.read_text(encoding="utf-8")
+    assert 'def apply_planner_portrait(self, item, image_bytes, render_id):' in source
+    assert 'item.setPixmap(pixmap.scaled(126, 126, Qt.KeepAspectRatio, Qt.SmoothTransformation))' in source
+    assert 'self.apply_planner_portrait(item, image_bytes, token)' in source
+
+
+def test_planner_stats_are_populated_for_initial_selected_offspring():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.breeding_stats_table = QTableWidget(0, 3)' in source
+    assert 'self.show_breeding_plan_step()' in source
+    assert 'self._populate_breeding_stats(male, female)' in source
+
+
+def test_redundant_parent_pair_table_is_removed():
+    source = APP.read_text(encoding="utf-8")
+    assert 'breeding_pairs_table' not in source
+    assert 'self.breeding_plan_view' in source
+
+
+def test_heavy_breeding_and_library_loading_is_lazy_on_tab_activation():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.main_tabs.currentChanged.connect(self._handle_main_tab_changed)' in source
+    assert 'def _handle_main_tab_changed(self, index):' in source
+    assert 'elif page is self.color_breeding_page and not self._breeding_data_loaded:' in source
+    assert 'if not self._quick_color_data_loaded:' in source
+    assert 'self._library_data_dirty = True' in source
+    assert 'if self.main_tabs.currentWidget() is self.library_page:' in source
