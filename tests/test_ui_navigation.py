@@ -492,3 +492,14 @@ def test_quick_color_reuses_rankings_until_library_changes():
 def test_collection_cards_normalize_sqlite_rows_before_using_mapping_access():
     source = APP.read_text(encoding="utf-8")
     assert "def _create_collection_card(self, row, kind):\n        row = dict(row)" in source
+
+
+
+def test_color_breeding_picker_uses_only_colors_present_in_species_library():
+    source = APP.read_text(encoding="utf-8")
+    start = source.index("def show_color_breeding_species")
+    end = source.index("def _update_breeding_region_button", start)
+    picker_setup = source[start:end]
+    assert "options = {}" in picker_setup
+    assert 'creature["colors"].get(str(region), creature["colors"].get(region))' in picker_setup
+    assert "get_ark_color_palette()" not in picker_setup
