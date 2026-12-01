@@ -1275,7 +1275,7 @@ class MainWindow(QMainWindow):
             card_layout.addWidget(portrait, 0, Qt.AlignHCenter)
             solid = QLabel(
                 f"Solid color: {variant['dominant_count']}/{variant['region_count']} regions · "
-                f"Color ID {variant['dominant_color_id']} · {variant['probability']:.1%} from best pair"
+                f"Color ID {variant['dominant_color_id']} · {variant['probability']:.1%} route chance · {variant.get('generations', 1)} generation(s)"
             )
             solid.setStyleSheet("color:#B8C5D5;font-size:9pt;")
             card_layout.addWidget(solid)
