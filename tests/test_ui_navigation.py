@@ -206,6 +206,8 @@ def test_planners_can_be_saved_loaded_and_renamed_with_layout():
     assert 'def rename_breeding_planner(self):' in source
     assert '"positions": positions' in source
     assert '"highlighted": highlighted' in source
+    assert '"view": {"zoom": self.breeding_plan_view._zoom' in source
+    assert 'self.breeding_plan_view.centerOn(float(center[0]), float(center[1]))' in source
 
 
 def test_each_parent_offspring_arrow_displays_conditional_probability():

@@ -1308,8 +1308,8 @@ class MainWindow(QMainWindow):
         scene.setSceneRect(-10000000, -10000000, 20000000, 20000000)
         self.breeding_plan_view.fit_scene()
         self._planner_restore_state = None
-        first_item = next((item for item in self._planner_node_items.values()
-                           if item.data(0) and item.data(0)["offspring"]["generation"] == 1), None)
+        first_item = next((self._planner_node_items[node_id] for node_id, node in nodes.items()
+                           if node.get("generation") == 1), None)
         if first_item is not None:
             first_item.setSelected(True)
         self.breeding_plan_detail.setText(
@@ -1348,9 +1348,12 @@ class MainWindow(QMainWindow):
         positions = {node_id: [round(item.pos().x(), 2), round(item.pos().y(), 2)]
                      for node_id, item in self._planner_node_items.items()}
         highlighted = [node_id for node_id, item in self._planner_node_items.items() if item.highlighted]
+        view_center = self.breeding_plan_view.mapToScene(self.breeding_plan_view.viewport().rect().center())
         return {"species": self._breeding_current_species,
                 "targets": {str(k): int(v) for k, v in self._breeding_targets.items()},
-                "positions": positions, "highlighted": highlighted}
+                "positions": positions, "highlighted": highlighted,
+                "view": {"zoom": self.breeding_plan_view._zoom,
+                         "center": [round(view_center.x(), 2), round(view_center.y(), 2)]}}
 
     def save_breeding_planner(self):
         snapshot = self._current_planner_snapshot()
@@ -1389,6 +1392,17 @@ class MainWindow(QMainWindow):
                 self._update_breeding_region_button(region)
         self._request_breeding_portrait()
         self.calculate_color_breeding()
+        view = snapshot.get("view", {})
+        try:
+            zoom = float(view.get("zoom", 1.0))
+            center = view.get("center", [])
+            if 0.005 <= zoom <= 100.0 and len(center) == 2:
+                self.breeding_plan_view.resetTransform()
+                self.breeding_plan_view.scale(zoom, zoom)
+                self.breeding_plan_view._zoom = zoom
+                self.breeding_plan_view.centerOn(float(center[0]), float(center[1]))
+        except (TypeError, ValueError):
+            pass
         self._refresh_saved_planner_combo(name)
 
     def rename_breeding_planner(self):
