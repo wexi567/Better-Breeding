@@ -481,6 +481,8 @@ class MainWindow(QMainWindow):
         self.watcher = None
         self._portrait_request_id = None
         self._portrait_workers = []
+        self._collection_thumb_workers = []
+        self._collection_thumb_labels = {}
         self.setWindowTitle("Better Breeding")
         self.resize(1320, 820)
         self.setMinimumSize(980, 650)
@@ -612,26 +614,32 @@ class MainWindow(QMainWindow):
         self.count_label = QLabel("0 creatures")
         self.count_label.setObjectName("Muted")
         lv.addWidget(self.count_label)
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Species", "Name", "Level", "Sex", ""])
-        self.table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table.setSelectionMode(QTableWidget.SingleSelection)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.table.setAlternatingRowColors(True)
-        self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in range(1, 4):
-            self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Fixed)
-        self.table.setColumnWidth(4, 42)
-        self.table.itemSelectionChanged.connect(self.show_selected)
+        self.table = QListWidget()
+        self.table.setSpacing(6)
+        self.table.currentItemChanged.connect(lambda current, previous=None: self.show_selected())
         lv.addWidget(self.table, 1)
         right = QFrame()
-        right.setObjectName("Panel")
+        right.setObjectName("LibraryHero")
         rv = QVBoxLayout(right)
+        detail_header = QHBoxLayout()
         self.detail_title = QLabel("Select a creature")
-        self.detail_title.setObjectName("Heading")
-        rv.addWidget(self.detail_title)
+        self.detail_title.setObjectName("LibraryCreatureTitle")
+        detail_header.addWidget(self.detail_title, 1)
+        self.recent_delete_button = QPushButton("×")
+        self.recent_delete_button.setFixedSize(30, 30)
+        self.recent_delete_button.setToolTip("Remove selected creature from Library")
+        self.recent_delete_button.setStyleSheet(
+            "QPushButton { background:#7B2630;color:white;border:1px solid #B94450;"
+            "border-radius:5px;font-weight:800;padding:0; }"
+            "QPushButton:hover { background:#A83240; }"
+        )
+        self.recent_delete_button.setEnabled(False)
+        self.recent_delete_button.clicked.connect(
+            lambda: self.delete_creature(self._recent_selected_id)
+            if getattr(self, "_recent_selected_id", None) is not None else None
+        )
+        detail_header.addWidget(self.recent_delete_button)
+        rv.addLayout(detail_header)
         self.detail_sub = QLabel("Imported creatures remain in your local library between sessions.")
         self.detail_sub.setObjectName("Muted")
         rv.addWidget(self.detail_sub)
@@ -777,6 +785,20 @@ class MainWindow(QMainWindow):
         self.library_identity_chip = QLabel("ID —")
         self.library_identity_chip.setObjectName("LibraryChip")
         identity_row.addWidget(self.library_identity_chip, 0)
+        self.library_delete_button = QPushButton("×")
+        self.library_delete_button.setFixedSize(30, 30)
+        self.library_delete_button.setToolTip("Remove selected creature from Library")
+        self.library_delete_button.setStyleSheet(
+            "QPushButton { background:#7B2630;color:white;border:1px solid #B94450;"
+            "border-radius:5px;font-weight:800;padding:0; }"
+            "QPushButton:hover { background:#A83240; }"
+        )
+        self.library_delete_button.setEnabled(False)
+        self.library_delete_button.clicked.connect(
+            lambda: self.delete_creature(self._library_selected_id)
+            if self._library_selected_id is not None else None
+        )
+        identity_row.addWidget(self.library_delete_button, 0)
         hero_layout.addLayout(identity_row)
 
         self.library_body = ResponsiveBody()
@@ -853,21 +875,7 @@ class MainWindow(QMainWindow):
         self.library_meta = QLabel("Imported: —")
         self.library_meta.setObjectName("Muted")
         footer.addWidget(self.library_meta, 1)
-        self.library_delete_button = QPushButton("×")
-        self.library_delete_button.setFixedSize(30, 30)
-        self.library_delete_button.setToolTip("Remove selected creature from Library")
-        self.library_delete_button.setStyleSheet(
-            "QPushButton { background:#7B2630;color:white;border:1px solid #B94450;"
-            "border-radius:5px;font-weight:800;padding:0; }"
-            "QPushButton:hover { background:#A83240; }"
-        )
-        self.library_delete_button.setEnabled(False)
-        self.library_delete_button.clicked.connect(
-            lambda: self.delete_creature(self._library_selected_id)
-            if self._library_selected_id is not None else None
-        )
-        footer.addWidget(self.library_delete_button)
-        self.library_open_button = QPushButton("Full export")
+remove footer X duplicate        self.library_open_button = QPushButton("Full export")
         self.library_open_button.setObjectName("LibraryAction")
         self.library_open_button.setEnabled(False)
         self.library_open_button.clicked.connect(self.open_library_details)
