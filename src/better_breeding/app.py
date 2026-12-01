@@ -398,6 +398,27 @@ class BreedingLibraryWorker(QThread):
             if not self.isInterruptionRequested():
                 self.completed.emit({})
 
+class QuickColorRankingWorker(QThread):
+    completed = Signal(int, object)
+
+    def __init__(self, token, creatures, regions, allow_sexless=False, parent=None):
+        super().__init__(parent)
+        self.token = token
+        self.creatures = list(creatures)
+        self.regions = list(regions)
+        self.allow_sexless = allow_sexless
+
+    def run(self):
+        try:
+            variants = rank_quick_color_variants(
+                self.creatures, self.regions, allow_sexless=self.allow_sexless,
+                limit=120, max_generations=4
+            )
+        except Exception:
+            variants = []
+        if not self.isInterruptionRequested():
+            self.completed.emit(self.token, variants)
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -882,6 +903,7 @@ class MainWindow(QMainWindow):
         self._planner_restore_state = None
         self._planner_store_path = APP_DIR / "color_breeding_planners.json"
         self._saved_planners = self._read_saved_planners()
+        self._saved_planner_thumb_workers = []
         self._refresh_saved_planner_combo()
         self.main_tabs.addTab(page, "Color Breeding")
 
@@ -914,7 +936,7 @@ class MainWindow(QMainWindow):
         self._quick_color_any_region_targets = []
         self._rebuild_quick_color_any_region_buttons()
         layout.addLayout(self.quick_color_any_region_grid)
-        self.quick_color_region_grid = QGridLayout()
+        self.quick_color_region_grid = QHBoxLayout()
         self.quick_color_region_grid.setContentsMargins(0, 0, 0, 0)
         self.quick_color_region_grid.setSpacing(6)
         self.quick_color_region_buttons = {}
@@ -923,8 +945,9 @@ class MainWindow(QMainWindow):
             button.setFixedSize(44, 44)
             button.setToolTip(f"Filter by numbered region {region}")
             button.clicked.connect(lambda checked=False, r=region: self.choose_quick_color_region(r))
-            self.quick_color_region_grid.addWidget(button, 0, region)
+            self.quick_color_region_grid.addWidget(button)
             self.quick_color_region_buttons[region] = button
+        self.quick_color_region_grid.addStretch(1)
 
         layout.addLayout(self.quick_color_region_grid)
         layout.addWidget(QLabel("Browse possible new offspring variants"))
@@ -941,6 +964,8 @@ class MainWindow(QMainWindow):
         self.quick_color_scroll.setWidget(self.quick_color_grid_host)
         layout.addWidget(self.quick_color_scroll, 1)
         self._quick_color_workers = []
+        self._quick_color_rank_workers = []
+        self._quick_color_rank_token = 0
         self._quick_color_portrait_request_id = 0
         self._quick_color_card_labels = {}
         self._quick_color_portrait_cache = {}
@@ -1007,7 +1032,27 @@ class MainWindow(QMainWindow):
         self._update_quick_color_any_region_buttons()
         normalized_species = (species or "").replace(" ", "").replace("-", "").lower()
         allow_sexless = "maelizard" in normalized_species or "maeguana" in normalized_species
-        self._quick_color_variants = rank_quick_color_variants(creatures, regions, allow_sexless=allow_sexless, limit=120)
+        self._quick_color_rank_token += 1
+        token = self._quick_color_rank_token
+        for worker in tuple(self._quick_color_rank_workers):
+            worker.requestInterruption()
+        self._quick_color_variants = []
+        self.quick_color_summary.setText(
+            f"Searching multi-generation breeding routes using {len(creatures)} Library creatures…"
+        )
+        worker = QuickColorRankingWorker(token, creatures, regions, allow_sexless, self)
+        self._quick_color_rank_workers.append(worker)
+        worker.completed.connect(self._finish_quick_color_ranking)
+        worker.finished.connect(
+            lambda w=worker: self._quick_color_rank_workers.remove(w)
+            if w in self._quick_color_rank_workers else None
+        )
+        worker.start()
+
+    def _finish_quick_color_ranking(self, token, variants):
+        if token != getattr(self, "_quick_color_rank_token", None):
+            return
+        self._quick_color_variants = variants
         self.apply_quick_color_filters()
 
     def _update_quick_color_region_button(self, region):
@@ -1249,9 +1294,19 @@ class MainWindow(QMainWindow):
                 swatches.addWidget(swatch)
             swatches.addStretch()
             card_layout.addLayout(swatches)
-            parents = QLabel(
-                f"{variant['male'].get('name', 'Parent 1')} + {variant['female'].get('name', 'Parent 2')}"
+            plan = variant.get("plan") or {}
+            founders = []
+            for step in plan.get("steps", []):
+                for parent in (step.get("male"), step.get("female")):
+                    if parent and parent.get("generation", 0) == 0:
+                        founder_name = parent.get("name", "Library creature")
+                        if founder_name not in founders:
+                            founders.append(founder_name)
+            route_text = (
+                f"{variant.get('generations', 1)} generation(s) · "
+                f"{len(plan.get('steps', []))} matings · founders: " + ", ".join(founders[:8])
             )
+            parents = QLabel(route_text)
             parents.setStyleSheet("color:#91A1B5;font-size:8pt;")
             parents.setWordWrap(True)
             card_layout.addWidget(parents)
