@@ -208,7 +208,7 @@ def test_planners_can_be_saved_loaded_and_renamed_with_layout():
     source = APP.read_text(encoding="utf-8")
     assert 'color_breeding_planners.json' in source
     assert 'def save_breeding_planner(self):' in source
-    assert 'def load_breeding_planner(self):' in source
+    assert 'def load_breeding_planner(self, name=None):' in source
     assert 'def rename_breeding_planner(self):' in source
     assert '"positions": positions' in source
     assert '"highlighted": highlighted' in source
@@ -292,7 +292,8 @@ def test_quick_color_uses_color_breeding_style_independent_region_targets():
     assert "all(variant.get(\"combo\", {}).get(region) == color_id" in source
     assert "grid.addWidget(tile, index // 5, index % 5)" in source
     assert "def choose_quick_color_any_region(self, slot):" in source
-    assert "self._quick_color_any_region_targets = []" in source\n    assert "slot_count = min(6, len(targets) + 1)" in source
+    assert "self._quick_color_any_region_targets = []" in source
+    assert "slot_count = min(6, len(targets) + 1)" in source
     assert "color_id == target" in source
 
 
