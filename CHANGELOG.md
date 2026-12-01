@@ -1,3 +1,6 @@
+## 0.1.42
+- Fixed a startup crash in Last 15: restored the missing recent-export portrait result handler, including stale-request protection and fallback text.
+- Added a regression test for recent-export portrait rendering.
 ## 0.1.41
 - Restored the original Color Breeding picker behavior: selectable colors are gathered from the imported Library creatures of the selected species, not the global ASA palette.
 - Quick Color keeps its separate color palette behavior.
