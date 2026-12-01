@@ -2477,6 +2477,61 @@ remove footer X duplicate        self.library_open_button = QPushButton("Full ex
             active_regions,
         )
 
+    def _create_collection_card(self, row, kind):
+        item = QListWidgetItem()
+        item.setData(Qt.UserRole, row['id'])
+        card = QFrame()
+        card.setObjectName('LibraryHero')
+        card.setStyleSheet(self.themed_style('QFrame#LibraryHero { background:#171E28;border:1px solid #303B49;border-radius:7px; } QLabel { background:transparent;border:0; }'))
+        layout = QHBoxLayout(card)
+        layout.setContentsMargins(7, 6, 8, 6)
+        layout.setSpacing(9)
+        portrait = QLabel(' ')
+        portrait.setAlignment(Qt.AlignCenter)
+        portrait.setFixedSize(56, 56)
+        portrait.setStyleSheet(self.themed_style('background:#10151D;border:1px solid #303B49;border-radius:6px;color:#8995A6;'))
+        layout.addWidget(portrait)
+        details = QVBoxLayout()
+        details.setContentsMargins(0, 0, 0, 0)
+        details.setSpacing(2)
+        species = QLabel(str(row.get('species') or 'Unknown species'))
+        species.setStyleSheet('color:#9EACC0;font-size:8pt;font-weight:600;')
+        name = QLabel(self.display_creature_name(row))
+        name.setStyleSheet('color:#F3F5F8;font-size:10pt;font-weight:600;')
+        meta = QLabel('Lv {}  ·  {}'.format(row.get('level') or '—', self.display_sex(row.get('species', ''), row.get('sex', ''))))
+        meta.setStyleSheet('color:#8995A6;font-size:8pt;')
+        details.addWidget(species)
+        details.addWidget(name)
+        details.addWidget(meta)
+        layout.addLayout(details, 1)
+        item.setSizeHint(card.sizeHint())
+        self._collection_thumb_labels[(kind, row['id'])] = portrait
+        self._start_collection_thumbnail(kind, row, portrait)
+        return item, card
+
+    def _start_collection_thumbnail(self, kind, row, label):
+        try:
+            payload = json.loads(row.get('payload_json') or '{}')
+            colors = payload.get('colors') or json.loads(row.get('colors_json') or '{}')
+            if payload.get('raw_text') and not payload.get('colors'):
+                colors = parse_color_regions(payload['raw_text'])
+            worker = PortraitWorker(row['id'], payload.get('species_tag', ''), row.get('species', ''), payload.get('species_path', ''), colors, self)
+            worker.completed.connect(lambda cid, data, message, k=kind, target=label: self._apply_collection_thumbnail(k, cid, target, data))
+            self._collection_thumb_workers.append(worker)
+            worker.finished.connect(lambda w=worker: self._collection_thumb_workers.remove(w) if w in self._collection_thumb_workers else None)
+            worker.start()
+        except (TypeError, ValueError, KeyError):
+            return
+
+    def _apply_collection_thumbnail(self, kind, creature_id, label, image_bytes):
+        if self._collection_thumb_labels.get((kind, creature_id)) is not label or not image_bytes:
+            return
+        pixmap = QPixmap()
+        if pixmap.loadFromData(image_bytes, 'PNG'):
+            try:
+                label.setPixmap(pixmap.scaled(56, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            except RuntimeError:
+                pass
     def refresh_library(self):
         if not hasattr(self, "library_list"):
             return
