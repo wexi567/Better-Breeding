@@ -339,20 +339,43 @@ def rank_solid_color_lines(creatures, regions):
     return ranked
 
 
-def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300):
-    """Enumerate distinct new offspring color combinations, ranked by solid colors."""
+def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300, max_generations=4):
+    """Rank target color combinations with a multi-generation route using the full Library pool.
+
+    Candidate colors come from all Library creatures. A route may combine colors
+    from different founders through intermediate offspring, rather than requiring
+    one original pair to produce the complete combination.
+    """
+    from itertools import product
+
     regions = tuple(sorted(int(region) for region in regions))
-    if not regions:
+    if not regions or len(creatures) < 2:
         return []
-    def combo_for(creature):
+
+    existing = set()
+    color_options = {region: {} for region in regions}
+    for creature in creatures:
         values = []
+        complete = True
         for region in regions:
-            color_id = _region_color(creature, region).get("ark_color_id")
+            color = _region_color(creature, region)
+            color_id = color.get("ark_color_id")
             if color_id is None:
-                return None
-            values.append(int(color_id))
-        return tuple(values)
-    existing = {combo for creature in creatures if (combo := combo_for(creature)) is not None}
+                complete = False
+                continue
+            color_id = int(color_id)
+            option = color_options[region].setdefault(color_id, {"color": dict(color), "count": 0})
+            option["count"] += 1
+            values.append(color_id)
+        if complete and len(values) == len(regions):
+            existing.add(tuple(values))
+
+    if any(not color_options[region] for region in regions):
+        return []
+
+    # Seed with direct offspring combinations, then add combinations assembled
+    # from the complete set of founder colors across multiple generations.
+    candidates = set()
     if allow_sexless:
         pool = list(creatures)
         pairs = ((pool[i], pool[j]) for i in range(len(pool)) for j in range(i + 1, len(pool)))
@@ -360,36 +383,74 @@ def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300
         males = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "male"]
         females = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "female"]
         pairs = ((male, female) for male in males for female in females)
-    variants = {}
-    for male, female in pairs:
-        male_combo, female_combo = combo_for(male), combo_for(female)
-        if male_combo is None or female_combo is None:
+
+    for first, second in pairs:
+        choices = []
+        for region in regions:
+            a = _region_color(first, region).get("ark_color_id")
+            b = _region_color(second, region).get("ark_color_id")
+            if a is None or b is None:
+                choices = []
+                break
+            choices.append((int(a),) if int(a) == int(b) else (int(a), int(b)))
+        if not choices:
             continue
-        outcomes = [((), 1.0, {})]
-        for region, male_id, female_id in zip(regions, male_combo, female_combo):
-            male_color, female_color = _region_color(male, region), _region_color(female, region)
-            choices = ((male_id, 1.0, male_color),) if male_id == female_id else (
-                (male_id, 0.5, male_color), (female_id, 0.5, female_color))
-            outcomes = [(prefix + (color_id,), chance * probability,
-                         {**colors, str(region): dict(color)})
-                        for prefix, chance, colors in outcomes
-                        for color_id, probability, color in choices]
-        for combo, probability, colors in outcomes:
-            if combo in existing or probability <= 0:
-                continue
-            counts = {}
-            for color_id in combo:
-                counts[color_id] = counts.get(color_id, 0) + 1
-            dominant_id, dominant_count = min(counts.items(), key=lambda item: (-item[1], item[0]))
-            current = variants.get(combo)
-            if current is None or probability > current["probability"]:
-                variants[combo] = {
-                    "combo": dict(zip(regions, combo)), "colors": colors,
-                    "male": male, "female": female, "probability": probability,
-                    "dominant_color_id": dominant_id, "dominant_count": dominant_count,
-                    "region_count": len(regions), "solid_ratio": dominant_count / len(regions),
-                }
-    ranked = list(variants.values())
-    ranked.sort(key=lambda item: (-item["dominant_count"], -item["solid_ratio"], -item["probability"],
-                                  tuple(item["combo"][region] for region in regions)))
+        for combo in product(*choices):
+            if combo not in existing:
+                candidates.add(combo)
+
+    # Keep candidate generation bounded for large libraries while including colors
+    # from every founder. Frequent colors are considered first.
+    ordered_options = []
+    for region in regions:
+        ranked = sorted(color_options[region].items(),
+                        key=lambda item: (-item[1]["count"], item[0]))
+        ordered_options.append([color_id for color_id, _ in ranked[:8]])
+    for combo in product(*ordered_options):
+        if combo not in existing:
+            candidates.add(tuple(combo))
+
+    def combo_score(combo):
+        counts = {}
+        frequency = 0
+        for region, color_id in zip(regions, combo):
+            counts[color_id] = counts.get(color_id, 0) + 1
+            frequency += color_options[region][color_id]["count"]
+        return (-max(counts.values()), -frequency, combo)
+
+    candidate_list = sorted(candidates, key=combo_score)
+    # A bounded number of full planner searches keeps the UI responsive; the UI
+    # runs this ranking in a worker thread.
+    search_limit = min(len(candidate_list), max(120, int(limit) * 2))
+    ranked = []
+    for combo in candidate_list[:search_limit]:
+        targets = dict(zip(regions, combo))
+        plan = plan_color_breeding(
+            creatures, targets, max_generations=max_generations,
+            states_per_mask=2, allow_sexless=allow_sexless
+        )
+        if plan is None:
+            continue
+        colors = {
+            str(region): dict(color_options[region][color_id]["color"])
+            for region, color_id in zip(regions, combo)
+        }
+        counts = {}
+        for color_id in combo:
+            counts[color_id] = counts.get(color_id, 0) + 1
+        dominant_id, dominant_count = min(counts.items(), key=lambda item: (-item[1], item[0]))
+        final_step = plan["steps"][-1]
+        ranked.append({
+            "combo": targets, "colors": colors,
+            "male": final_step["male"], "female": final_step["female"],
+            "probability": plan["probability"], "generations": plan["generations"],
+            "plan": plan, "steps": plan["steps"],
+            "dominant_color_id": dominant_id, "dominant_count": dominant_count,
+            "region_count": len(regions), "solid_ratio": dominant_count / len(regions),
+        })
+
+    ranked.sort(key=lambda item: (
+        -item["dominant_count"], -item["solid_ratio"], -item["probability"],
+        item["generations"], tuple(item["combo"][region] for region in regions)
+    ))
     return ranked[:max(1, int(limit))]
