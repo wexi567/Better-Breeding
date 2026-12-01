@@ -369,6 +369,8 @@ def test_creatures_can_be_removed_from_library_and_recent_exports():
     assert 'def delete_creature(self, creature_id):' in source
     assert 'self.db.delete(creature_id)' in source
     assert 'self.library_list.setItemWidget(item, row_widget)' in source
+    assert 'self.library_delete_button.clicked.connect' in source
+    assert 'self.library_delete_button.setEnabled(True)' in source
     assert 'self.table.setCellWidget(r, 4, delete_button)' in source
     assert 'def delete(self, creature_id):' in database
 
@@ -406,3 +408,32 @@ def test_quick_color_ranking_runs_in_background_and_uses_multi_generation_routes
 def test_saved_planner_thumbnail_workers_are_initialized_before_gallery_refresh():
     source = APP.read_text(encoding="utf-8")
     assert source.index("self._saved_planner_thumb_workers = []") < source.index("self._refresh_saved_planner_combo()")
+
+
+
+def test_quick_color_filter_changes_reuse_existing_cards_without_rebuilding_portraits():
+    source = APP.read_text(encoding="utf-8")
+    apply_filters = source[source.index("def apply_quick_color_filters"):source.index("def _render_quick_color_variants")]
+    assert "card.setVisible(key in visible_keys)" in apply_filters
+    assert "_render_quick_color_variants(" not in apply_filters
+    assert "_quick_color_card_widgets" in apply_filters
+    assert "_render_quick_color_variants(variants[:48])" in source
+
+
+def test_saved_planner_gallery_uses_larger_thumbnails_without_header_label():
+    source = APP.read_text(encoding="utf-8")
+    planner = source[source.index("def build_color_breeding_tab"):source.index("def build_quick_color_tab")]
+    refresh = source[source.index("def _refresh_saved_planner_combo"):source.index("def _apply_saved_planner_thumbnail")]
+    assert 'planner_controls.addWidget(QLabel("SAVED PLANNERS"))' not in planner
+    assert "self.saved_planners_scroll.setFixedHeight(166)" in planner
+    assert "card.setFixedWidth(240)" in refresh
+    assert "thumb.setFixedSize(222, 93)" in refresh
+
+
+def test_theme_switch_recolors_local_panels_and_saved_planner_portraits():
+    source = APP.read_text(encoding="utf-8")
+    theme = source[source.index("def apply_color_theme"):source.index("def save_settings")]
+    assert "previous_theme = getattr(self, \"_theme_colors\", {})" in theme
+    assert "for widget in self.findChildren(QWidget):" in theme
+    assert "def themed_style(self, stylesheet):" in theme
+    assert "self.themed_style(" in source[source.index("def _refresh_saved_planner_combo"):source.index("def _apply_saved_planner_thumbnail")]
