@@ -1160,11 +1160,20 @@ class MainWindow(QMainWindow):
             portrait_item.setZValue(3)
             scene.addItem(portrait_item)
             creature_data = node.get("creature") or {}
+            colors = creature_data.get("colors") or {}
+            display_colors = {}
+            for region in getattr(self, "_breeding_active_regions", range(6)):
+                color = colors.get(str(region), colors.get(region)) or {}
+                color_id = color.get("ark_color_id")
+                if color_id is not None and not color.get("rgba"):
+                    color = self._breeding_color_options.get(region, {}).get(int(color_id), color)
+                if color:
+                    display_colors[region] = color
             portrait_worker = PortraitWorker(
                 node_id, getattr(self, "_breeding_species_tag", ""),
                 getattr(self, "_breeding_current_species", ""),
                 getattr(self, "_breeding_species_path", ""),
-                creature_data.get("colors") or {}, self
+                display_colors, self
             )
             self._planner_portrait_workers.append(portrait_worker)
             portrait_worker.completed.connect(
@@ -1189,10 +1198,9 @@ class MainWindow(QMainWindow):
             stats_item.setZValue(3)
             scene.addItem(stats_item)
 
-            colors = creature_data.get("colors") or {}
             chip_x, chip_y = x + 12, y + 174
             for region in getattr(self, "_breeding_active_regions", range(6)):
-                color = colors.get(str(region), colors.get(region)) or {}
+                color = display_colors.get(region, {})
                 swatch = QGraphicsRectItem(chip_x, chip_y, 43, 16)
                 swatch.setBrush(QBrush(QColor(color.get("hex", "#303844"))))
                 swatch.setPen(QPen(QColor("#647184"), 1))

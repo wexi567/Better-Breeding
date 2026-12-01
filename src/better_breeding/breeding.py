@@ -48,16 +48,11 @@ def rank_breeding_pairs(creatures, targets, limit=10, allow_sexless=False):
 
 
 def rank_quick_color_pairs(creatures, regions, prefer_uniform=False, limit=5, allow_sexless=False):
-    """Rank Library male/female pairs by probability of a previously unseen color combination.
-
-    Each active region independently inherits one parent's color (50/50 when
-    parents differ). Existing combinations are excluded from the novelty chance.
-    When prefer_uniform is enabled, proposals prioritize novel outcomes with the
-    largest count of one repeated color, then their exact outcome probability.
-    """
+    """Rank pairs by the chance of producing a previously unseen color combination."""
     regions = tuple(sorted(int(region) for region in regions))
     if not regions:
         return []
+
     def combo_for(creature):
         values = []
         for region in regions:
@@ -66,6 +61,7 @@ def rank_quick_color_pairs(creatures, regions, prefer_uniform=False, limit=5, al
                 return None
             values.append(int(color_id))
         return tuple(values)
+
     existing = {combo for creature in creatures if (combo := combo_for(creature)) is not None}
     if allow_sexless:
         parents = list(creatures)
@@ -74,36 +70,39 @@ def rank_quick_color_pairs(creatures, regions, prefer_uniform=False, limit=5, al
         males = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "male"]
         females = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "female"]
         parent_pairs = ((male, female) for male in males for female in females)
+
     ranked = []
     for male, female in parent_pairs:
-        male_combo = combo_for(male)
-        female_combo = combo_for(female)
+        male_combo, female_combo = combo_for(male), combo_for(female)
         if male_combo is None or female_combo is None:
             continue
         outcomes = [((), 1.0)]
-            for male_id, female_id in zip(male_combo, female_combo):
-                choices = ((male_id, 1.0),) if male_id == female_id else ((male_id, 0.5), (female_id, 0.5))
-                outcomes = [(prefix + (color_id,), probability * chance)
-                            for prefix, probability in outcomes for color_id, chance in choices]
-            novel = [(combo, probability) for combo, probability in outcomes if combo not in existing]
-            new_probability = sum(probability for _, probability in novel)
-            if not novel or new_probability <= 0.0:
-                continue
-            def uniformity(combo):
-                return max(combo.count(color_id) for color_id in set(combo))
-            if prefer_uniform:
-                novel.sort(key=lambda item: (-uniformity(item[0]), -item[1], item[0]))
-            else:
-                novel.sort(key=lambda item: (-item[1], -uniformity(item[0]), item[0]))
-            best_combo, best_probability = novel[0]
-            ranked.append({
-                "male": male, "female": female,
-                "combo": dict(zip(regions, best_combo)),
-                "combo_probability": best_probability,
-                "new_probability": new_probability,
-                "uniformity": uniformity(best_combo),
-                "region_count": len(regions),
-            })
+        for male_id, female_id in zip(male_combo, female_combo):
+            choices = ((male_id, 1.0),) if male_id == female_id else ((male_id, 0.5), (female_id, 0.5))
+            outcomes = [(prefix + (color_id,), probability * chance)
+                        for prefix, probability in outcomes for color_id, chance in choices]
+        novel = [(combo, probability) for combo, probability in outcomes if combo not in existing]
+        new_probability = sum(probability for _, probability in novel)
+        if not novel or new_probability <= 0.0:
+            continue
+
+        def uniformity(combo):
+            return max(combo.count(color_id) for color_id in set(combo))
+
+        if prefer_uniform:
+            novel.sort(key=lambda item: (-uniformity(item[0]), -item[1], item[0]))
+        else:
+            novel.sort(key=lambda item: (-item[1], -uniformity(item[0]), item[0]))
+        best_combo, best_probability = novel[0]
+        ranked.append({
+            "male": male, "female": female,
+            "combo": dict(zip(regions, best_combo)),
+            "combo_probability": best_probability,
+            "new_probability": new_probability,
+            "uniformity": uniformity(best_combo),
+            "region_count": len(regions),
+        })
+
     if prefer_uniform:
         ranked.sort(key=lambda item: (-item["uniformity"], -item["combo_probability"],
                                       -item["new_probability"], str(item["male"].get("name", "")),

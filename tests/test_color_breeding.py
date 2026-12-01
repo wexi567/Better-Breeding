@@ -127,8 +127,8 @@ def test_sexless_species_can_breed_without_sex_labels():
 
 
 def test_sexless_quick_color_uses_distinct_unknown_sex_parents():
-    first = creature("Unknown", "A", {0: {"ark_color_id": 1}})
-    second = creature("Unknown", "B", {0: {"ark_color_id": 2}})
-    proposals = rank_quick_color_pairs([first, second], [0], allow_sexless=True)
+    first = creature("Unknown", "A", {0: {"ark_color_id": 1}, 1: {"ark_color_id": 1}})
+    second = creature("Unknown", "B", {0: {"ark_color_id": 2}, 1: {"ark_color_id": 2}})
+    proposals = rank_quick_color_pairs([first, second], [0, 1], allow_sexless=True)
     assert len(proposals) == 1
     assert {proposals[0]["male"]["name"], proposals[0]["female"]["name"]} == {"A", "B"}
