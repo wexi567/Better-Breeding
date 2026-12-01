@@ -317,7 +317,7 @@ class BreedingLibraryWorker(QThread):
             if self.cache_path and self.cache_path.exists():
                 try:
                     cached = json.loads(self.cache_path.read_text(encoding="utf-8"))
-                    if cached.get("version") == 1 and cached.get("signature") == signature:
+                    if isinstance(cached, dict) and cached.get("version") == 1 and cached.get("signature") == signature:
                         groups = self._emit_groups(cached.get("creatures") or [])
                         if not self.isInterruptionRequested():
                             self.completed.emit(groups)
@@ -1457,6 +1457,7 @@ class MainWindow(QMainWindow):
             self.breeding_species_title.setText("No species in your library")
             self.breeding_portrait.clear()
             self.breeding_portrait.setText("Your library is empty")
+        self._refresh_saved_planner_combo(getattr(self, "_selected_saved_planner_name", None))
         if getattr(self, "_quick_color_data_loaded", False):
             self.refresh_quick_color_species()
         if getattr(self, "_breeding_refresh_pending", False):
