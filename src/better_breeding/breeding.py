@@ -423,9 +423,9 @@ def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300
             break
 
     candidate_list = sorted(candidates, key=combo_score)
-    # A bounded number of full planner searches keeps the UI responsive; the UI
-    # runs this ranking in a worker thread.
-    search_limit = min(len(candidate_list), max(120, int(limit) * 2))
+    # Bound full planner searches tightly. Candidate generation is cheap after
+    # the UI worker limits the founder pool; planner expansion is the expensive part.
+    search_limit = min(len(candidate_list), max(24, int(limit)))
     ranked = []
     for combo in candidate_list[:search_limit]:
         targets = dict(zip(regions, combo))
