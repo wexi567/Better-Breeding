@@ -57,8 +57,8 @@ def test_library_detail_card_is_responsive_and_keeps_dark_theme():
 
 def test_recent_exports_hide_imprint_mutations_and_colors_columns():
     source = APP.read_text(encoding="utf-8")
-    assert 'self.table = QTableWidget(0, 4)' in source
-    assert '["Species", "Name", "Level", "Sex"]' in source
+    assert 'self.table = QTableWidget(0, 5)' in source
+    assert '["Species", "Name", "Level", "Sex", ""]' in source
     assert "f'Imprint'" not in source
 
 
@@ -292,13 +292,13 @@ def test_quick_color_uses_color_breeding_style_independent_region_targets():
     assert "all(variant.get(\"combo\", {}).get(region) == color_id" in source
     assert "grid.addWidget(tile, index // 5, index % 5)" in source
     assert "def choose_quick_color_any_region(self, slot):" in source
-    assert "_quick_color_any_region_targets = [None] * 6" in source
+    assert "self._quick_color_any_region_targets = []" in source\n    assert "slot_count = min(6, len(targets) + 1)" in source
     assert "color_id == target" in source
 
 
 def test_quick_color_has_six_any_region_filters_and_six_numbered_filters():
     source = APP.read_text(encoding="utf-8")
-    assert "for slot in range(6)" in source
+    assert "slot_count = min(6, len(targets) + 1)" in source
     assert "quick_color_any_region_buttons" in source
     assert "quick_color_region_buttons" in source
     assert "all(any(color_id == target" in source
@@ -349,3 +349,43 @@ def test_color_breeding_species_counts_use_real_line_break_and_planner_sex_is_co
     assert 'else "SEX —"' not in planner
     assert "self._breeding_refresh_pending = True" in refresh
     assert "QTimer.singleShot(0, self.refresh_color_breeding)" in refresh
+
+
+def test_color_breeding_parsed_library_is_cached_between_app_launches():
+    source = APP.read_text(encoding="utf-8")
+    database = (APP.parents[0] / "database.py").read_text(encoding="utf-8")
+    assert 'APP_DIR / "breeding_library_cache.json"' in source
+    assert "breeding_cache_signature" in source
+    assert 'cached.get("signature") == signature' in source
+    assert 'temporary.replace(self.cache_path)' in source
+    assert "def breeding_cache_signature(self):" in database
+    assert 'SELECT id,export_hash,species,sex,level,name,display_name FROM creatures ORDER BY id' in database
+
+
+def test_creatures_can_be_removed_from_library_and_recent_exports():
+    source = APP.read_text(encoding="utf-8")
+    database = (APP.parents[0] / "database.py").read_text(encoding="utf-8")
+    assert 'def delete_creature(self, creature_id):' in source
+    assert 'self.db.delete(creature_id)' in source
+    assert 'self.library_list.setItemWidget(item, row_widget)' in source
+    assert 'self.table.setCellWidget(r, 4, delete_button)' in source
+    assert 'def delete(self, creature_id):' in database
+
+
+def test_quick_color_uses_progressive_any_region_squares_and_square_region_filters():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.quick_color_any_region_grid = QHBoxLayout()' in source
+    assert 'self._quick_color_any_region_targets = []' in source
+    assert 'slot_count = min(6, len(targets) + 1)' in source
+    assert 'button.setFixedSize(44, 44)' in source
+    assert 'self.quick_color_region_grid.addWidget(button, 0, region)' in source
+    assert 'def _rebuild_quick_color_any_region_buttons(self):' in source
+
+
+def test_saved_planners_are_scrollable_cards_with_target_previews():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.saved_planners_scroll = QScrollArea()' in source
+    assert 'self.saved_planners_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)' in source
+    assert 'self._apply_saved_planner_thumbnail' in source
+    assert 'def load_breeding_planner(self, name=None):' in source
+    assert 'self._selected_saved_planner_name' in source
