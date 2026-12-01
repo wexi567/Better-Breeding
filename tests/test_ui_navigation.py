@@ -271,7 +271,9 @@ def test_planner_cards_show_species_and_parental_stat_inheritance():
     assert 'high_chance' in source
     assert 'Wild stat points unavailable' in source
 
-\n\ndef test_planner_cards_use_embedded_visible_details_and_stat_value_fallback():
+
+
+def test_planner_cards_use_embedded_visible_details_and_stat_value_fallback():
     source = APP.read_text(encoding="utf-8")
     assert "QGraphicsProxyWidget(card)" in source
     assert "identity_label = QLabel" in source
