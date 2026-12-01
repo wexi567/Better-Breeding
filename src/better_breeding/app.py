@@ -795,6 +795,7 @@ class MainWindow(QMainWindow):
         self.breeding_stats_table.setMinimumHeight(112)
         self.breeding_stats_table.setMaximumHeight(145)
         right_results.addWidget(self.breeding_stats_table, 0)
+        self.breeding_stats_table.hide()
         body.addLayout(right_results, 6)
         right.addLayout(body, 1)
         split.addWidget(content)
@@ -1727,7 +1728,6 @@ class MainWindow(QMainWindow):
             if step:
                 self._populate_breeding_stats(step["male"], step["female"])
             self.show_breeding_plan_step()
-            self.breeding_stats_table.setVisible(True)
         else:
             self.breeding_stats_table.setRowCount(0)
         self.breeding_plan_detail.setText(
@@ -1887,7 +1887,6 @@ class MainWindow(QMainWindow):
             for col, value in enumerate((name, display_points(male_value), display_points(female_value))):
                 self.breeding_stats_table.setItem(row_index, col, QTableWidgetItem(value))
             self.breeding_stats_table.setRowHeight(row_index, 20)
-        self.breeding_stats_table.setVisible(True)
 
     @staticmethod
     def display_sex(species, sex):
