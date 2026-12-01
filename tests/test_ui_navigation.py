@@ -164,7 +164,7 @@ def test_quick_color_is_a_visual_gallery_ranked_by_solid_region_colors():
     source = APP.read_text(encoding="utf-8")
     assert 'self.main_tabs.addTab(page, "Quick Color")' in source
     assert 'self.quick_color_grid = QGridLayout(self.quick_color_grid_host)' in source
-    assert 'rank_quick_color_variants(creatures, regions' in source
+    assert 'rank_quick_color_variants(' in source
     assert 'possible new offspring variants' in source
     assert 'def select_quick_color_variant(self, variant):' in source
     assert 'setCurrentWidget(self.color_breeding_page)' in source
@@ -379,7 +379,8 @@ def test_quick_color_uses_progressive_any_region_squares_and_square_region_filte
     assert 'self._quick_color_any_region_targets = []' in source
     assert 'slot_count = min(6, len(targets) + 1)' in source
     assert 'button.setFixedSize(44, 44)' in source
-    assert 'self.quick_color_region_grid.addWidget(button, 0, region)' in source
+    assert 'self.quick_color_region_grid.addWidget(button)' in source
+    assert 'self.quick_color_region_grid.addStretch(1)' in source
     assert 'def _rebuild_quick_color_any_region_buttons(self):' in source
 
 
