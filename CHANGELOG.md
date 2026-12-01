@@ -1,3 +1,9 @@
+## 0.1.34
+- Changed first-time Color Breeding library preparation to process exports in small GUI event-loop batches, keeping the interface responsive while species data is prepared.
+- Restricted planner stat previews and cards to ARK breedable stats: Health, Stamina, Oxygen, Food, Weight, Melee Damage and Movement Speed; Water and Temperature are excluded.
+- Removed the LIBRARY and wild-stat-point headings from planner cards and swapped the individual/species name order.
+- Restored the Quick Color any-region color filter alongside the independent per-region color filters; filters combine and refresh immediately.
+
 ## 0.1.33
 - Rebuilt planner card details as embedded Qt widgets so species names, individual names, sex/generation and stat data render visibly beside each portrait.
 - Planner cards show wild stat points when available and clearly labelled exported stat values as a fallback when point allocations cannot be resolved.
