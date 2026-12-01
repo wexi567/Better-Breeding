@@ -399,20 +399,6 @@ def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300
             if combo not in existing:
                 candidates.add(combo)
 
-    # Keep candidate generation bounded for large libraries while including colors
-    # from every founder. Frequent colors are considered first.
-    ordered_options = []
-    for region in regions:
-        ranked = sorted(color_options[region].items(),
-                        key=lambda item: (-item[1]["count"], item[0]))
-        ordered_options.append([color_id for color_id, _ in ranked[:8]])
-    product_limit = max(1200, int(limit) * 16)
-    for combo in product(*ordered_options):
-        if combo not in existing:
-            candidates.add(tuple(combo))
-        if len(candidates) >= product_limit:
-            break
-
     def combo_score(combo):
         counts = {}
         frequency = 0
@@ -420,6 +406,21 @@ def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300
             counts[color_id] = counts.get(color_id, 0) + 1
             frequency += color_options[region][color_id]["count"]
         return (-max(counts.values()), -frequency, combo)
+
+    # Keep a diverse direct-offspring seed set, then add recombined targets
+    # that may only become achievable after intermediate generations.
+    candidates = set(sorted(candidates, key=combo_score)[:1200])
+    ordered_options = []
+    for region in regions:
+        ranked = sorted(color_options[region].items(),
+                        key=lambda item: (-item[1]["count"], item[0]))
+        ordered_options.append([color_id for color_id, _ in ranked[:8]])
+    product_limit = max(3000, int(limit) * 24)
+    for combo in product(*ordered_options):
+        if combo not in existing:
+            candidates.add(tuple(combo))
+        if len(candidates) >= product_limit:
+            break
 
     candidate_list = sorted(candidates, key=combo_score)
     # A bounded number of full planner searches keeps the UI responsive; the UI
