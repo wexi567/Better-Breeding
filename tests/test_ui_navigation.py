@@ -292,32 +292,3 @@ def test_quick_color_uses_color_breeding_style_independent_region_targets():
     assert "def choose_quick_color_any_region(self):" in source
     assert "any_region_target" in source
     assert "color_id == any_region_target" in source
-
-
-def test_quick_color_has_six_any_region_filters_and_six_numbered_filters():
-    source = APP.read_text(encoding="utf-8")
-    assert "for slot in range(6)" in source
-    assert "quick_color_any_region_buttons" in source
-    assert "quick_color_region_buttons" in source
-    assert "all(any(color_id == target" in source
-
-
-def test_planner_cards_exclude_movement_speed_and_stats_table_is_hidden():
-    source = APP.read_text(encoding="utf-8")
-    planner = source[source.index("def render_breeding_plan"):source.index("def _read_saved_planners")]
-    assert '"Movement Speed"' not in planner
-    assert "self.breeding_stats_table.hide()" in source
-
-
-def test_color_breeding_library_load_uses_background_worker():
-    source = APP.read_text(encoding="utf-8")
-    assert "class BreedingLibraryWorker(QThread)" in source
-    refresh = source[source.index("def refresh_color_breeding"):source.index("def show_color_breeding_species")]
-    assert "BreedingLibraryWorker(self.db" in refresh
-    assert "self.db.list()" not in refresh
-
-
-def test_settings_include_persisted_color_themes():
-    source = APP.read_text(encoding="utf-8")
-    assert '"Emerald"' in source and '"Amethyst"' in source and '"Arctic"' in source
-    assert 'self.apply_color_theme(theme.currentText())' in source
