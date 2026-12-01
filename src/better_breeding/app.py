@@ -782,6 +782,7 @@ class MainWindow(QMainWindow):
         self.quick_color_region_color_filter.currentIndexChanged.connect(self.apply_quick_color_filters)
         self.quick_color_any_color_filter.currentIndexChanged.connect(self.apply_quick_color_filters)
 
+        layout.addWidget(QLabel("Browse possible new offspring variants"))
         self.quick_color_summary = QLabel("Select a species to browse its available color lines.")
         self.quick_color_summary.setObjectName("Muted")
         layout.addWidget(self.quick_color_summary)
