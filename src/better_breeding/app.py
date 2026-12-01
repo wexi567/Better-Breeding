@@ -292,6 +292,7 @@ class QuickColorGalleryWorker(QThread):
 
 class BreedingLibraryWorker(QThread):
     completed = Signal(dict)
+    creature_loaded = Signal(dict)
     def __init__(self, database, query="", parent=None):
         super().__init__(parent)
         self.database, self.query = database, query
@@ -336,6 +337,7 @@ class BreedingLibraryWorker(QThread):
                     "stats":payload.get("stats") or {},"species_path":payload.get("species_path",""),"species_tag":payload.get("species_tag","")}
                 if self.query and self.query not in creature["species"].casefold(): continue
                 groups.setdefault(creature["species"], []).append(creature)
+                self.creature_loaded.emit(creature)
         except Exception: groups = {}
         if not self.isInterruptionRequested(): self.completed.emit(dict(sorted(groups.items(), key=lambda x:x[0].casefold())))
 
@@ -1306,19 +1308,44 @@ class MainWindow(QMainWindow):
                 self.refresh_quick_color_species()
 
     def refresh_color_breeding(self):
-        if not hasattr(self, "breeding_species_list") or getattr(self, "_breeding_loading", False):
+        if not hasattr(self, "breeding_species_list"):
+            return
+        if getattr(self, "_breeding_loading", False):
+            self._breeding_refresh_pending = True
             return
         self._breeding_loading = True
+        self._breeding_refresh_pending = False
         self._breeding_load_token = getattr(self, "_breeding_load_token", 0) + 1
         token = self._breeding_load_token
-        self._breeding_previous_species = self.breeding_species_title.text()
+        self._breeding_previous_species = self._breeding_current_species or self.breeding_species_title.text()
         self._breeding_query = self.breeding_search.text().strip().casefold()
-        self.breeding_species_title.setText("Loading creature library in background…")
-        self.breeding_species_list.setEnabled(False)
+        self._breeding_species = {}
+        self.breeding_species_list.clear()
+        self.breeding_species_title.setText("Loading creature library…")
+        self.breeding_species_list.setEnabled(True)
         worker = BreedingLibraryWorker(self.db, self._breeding_query, self)
         self._breeding_library_worker = worker
+        worker.creature_loaded.connect(lambda creature, t=token: self._append_breeding_creature(t, creature))
         worker.completed.connect(lambda groups, t=token: self._finish_color_breeding_load(t, groups))
         worker.start()
+
+    def _append_breeding_creature(self, token, creature):
+        if token != getattr(self, "_breeding_load_token", None):
+            return
+        species = creature.get("species") or "Unknown species"
+        creatures = self._breeding_species.setdefault(species, [])
+        creatures.append(creature)
+        item = next((self.breeding_species_list.item(i) for i in range(self.breeding_species_list.count())
+                     if self.breeding_species_list.item(i).data(Qt.UserRole) == species), None)
+        if item is None:
+            item = QListWidgetItem(f"{species}\n1 creature")
+            item.setData(Qt.UserRole, species)
+            self.breeding_species_list.addItem(item)
+            if self.breeding_species_list.currentRow() < 0:
+                self.breeding_species_list.setCurrentItem(item)
+        else:
+            count = len(creatures)
+            item.setText(f"{species}\n{count} creature{'s' if count != 1 else ''}")
 
     def _finish_color_breeding_load(self, token, groups):
         if token != getattr(self, "_breeding_load_token", None):
@@ -1346,6 +1373,8 @@ class MainWindow(QMainWindow):
             self.breeding_portrait.setText("Your library is empty")
         if getattr(self, "_quick_color_data_loaded", False):
             self.refresh_quick_color_species()
+        if getattr(self, "_breeding_refresh_pending", False):
+            QTimer.singleShot(0, self.refresh_color_breeding)
 
     def show_color_breeding_species(self, current, previous=None):
         if current is None:
@@ -1612,7 +1641,7 @@ class MainWindow(QMainWindow):
             creature_data = node.get("creature") or {}
             species_name = node.get("species") or creature_data.get("species") or self._breeding_current_species or "Creature"
             sex = node.get("sex", "unknown")
-            sex_label = sex.upper() if sex in ("male", "female") else "SEX —"
+            sex_label = sex.upper() if sex in ("male", "female") else "—"
             individual_name = node.get("name") or creature_data.get("name") or "Unnamed"
             planner_stats = ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage")
             stat_points = {key: value for key, value in (creature_data.get("stat_points") or {}).items() if key in planner_stats}
