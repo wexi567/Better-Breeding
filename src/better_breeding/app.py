@@ -1496,17 +1496,21 @@ class MainWindow(QMainWindow):
     def _update_breeding_region_button(self, region):
         button = self.breeding_region_buttons[region]
         target = self._breeding_targets.get(region)
+        button.setText(f"R{region}")
         if target is None:
-            button.setText(f"R{region} · Any")
             button.setStyleSheet("")
+            button.setToolTip(f"Region {region} · Any color")
             return
         color = self._breeding_color_options.get(region, {}).get(target, {})
-        button.setText(f"R{region} · ID {target}")
         hex_color = color.get("hex")
         if hex_color:
-            button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:#111318; border:2px solid #398DE5; font-weight:600; }}")
+            qcolor = QColor(hex_color)
+            luminance = (0.299*qcolor.red() + 0.587*qcolor.green() + 0.114*qcolor.blue()) / 255
+            foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
+            button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:{foreground}; border:2px solid #398DE5; border-radius:5px; font-weight:700; }}")
         else:
             button.setStyleSheet("border:2px solid #398DE5;")
+        button.setToolTip(f"Region {region} · Color ID {target}")
 
     def choose_breeding_color(self, region):
         options = self._breeding_color_options.get(region, {})
