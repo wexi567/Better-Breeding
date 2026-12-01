@@ -153,3 +153,17 @@ class CreatureDatabase:
     def count(self):
         with self.connect() as con:
             return con.execute("SELECT COUNT(*) FROM creatures").fetchone()[0]
+
+    def breeding_cache_signature(self):
+        """Stable signature for parsed Color Breeding data; changes on imports, edits or deletes."""
+        with self.connect() as con:
+            rows = con.execute(
+                "SELECT id,export_hash,species,sex,level,name,display_name FROM creatures ORDER BY id"
+            ).fetchall()
+        payload = [tuple(row) for row in rows]
+        return hashlib.sha256(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+    def delete(self, creature_id):
+        with self.connect() as con:
+            cursor = con.execute("DELETE FROM creatures WHERE id=?", (int(creature_id),))
+            return cursor.rowcount > 0
