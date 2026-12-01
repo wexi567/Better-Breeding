@@ -792,9 +792,9 @@ class MainWindow(QMainWindow):
         self.breeding_region_grid.setSpacing(5)
         self.breeding_region_buttons = {}
         for region in range(6):
-            button = QPushButton(f"R{region} · Any")
-            button.setMinimumHeight(40)
-            button.clicked.connect(lambda checked=False, r=region: self.choose_breeding_color(r))
+            button = QPushButton(f"R{region}")
+            button.setFixedSize(44, 44)
+            button.setToolTip(f"Target color for region {region}")
             self.breeding_region_grid.addWidget(button, 0, region)
             self.breeding_region_buttons[region] = button
         left_visual.addLayout(self.breeding_region_grid)
