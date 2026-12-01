@@ -875,7 +875,7 @@ class MainWindow(QMainWindow):
         self.library_meta = QLabel("Imported: —")
         self.library_meta.setObjectName("Muted")
         footer.addWidget(self.library_meta, 1)
-remove footer X duplicate        self.library_open_button = QPushButton("Full export")
+        self.library_open_button = QPushButton("Full export")
         self.library_open_button.setObjectName("LibraryAction")
         self.library_open_button.setEnabled(False)
         self.library_open_button.clicked.connect(self.open_library_details)
