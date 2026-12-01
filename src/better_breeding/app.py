@@ -1757,6 +1757,11 @@ class MainWindow(QMainWindow):
         button.clicked.connect(callback)
         return button
 
+    def closeEvent(self, event):
+        if self.watcher is not None:
+            self.watcher.stop()
+        super().closeEvent(event)
+
     def configure_watcher(self):
         folder = self.settings.get("watch_folder", "")
         self.watcher = ExportWatcher(folder, self)

@@ -23,7 +23,7 @@ class ExportWatcher(QThread):
     def stop(self):
         self._running = False
         if self.isRunning():
-            self.wait(2500)
+            self.wait()
 
     def set_folder(self, folder):
         self.folder = Path(folder) if folder else Path()
