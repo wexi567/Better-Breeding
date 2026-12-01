@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve, QPointF
 from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush, QPolygonF, QPainter, QCursor
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QComboBox,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QComboBox,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem,QGraphicsPixmapItem)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
@@ -109,6 +109,8 @@ class PedigreeGraphicsView(QGraphicsView):
         super().__init__(parent)
         self._zoom = 1.0
         self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorUnderMouse)
         self.setViewportUpdateMode(QGraphicsView.BoundingRectViewportUpdate)
@@ -117,7 +119,7 @@ class PedigreeGraphicsView(QGraphicsView):
     def wheelEvent(self, event):
         factor = 1.15 if event.angleDelta().y() > 0 else (1.0 / 1.15)
         next_zoom = self._zoom * factor
-        if 0.25 <= next_zoom <= 3.5:
+        if 0.05 <= next_zoom <= 12.0:
             self.scale(factor, factor)
             self._zoom = next_zoom
         event.accept()
@@ -729,7 +731,15 @@ class MainWindow(QMainWindow):
         species = getattr(self, "_quick_color_species", None)
         creatures = self._breeding_species.get(species, []) if species else []
         prefer_uniform = self.quick_color_uniform_check.isChecked()
-        self._quick_color_pairs = rank_quick_color_pairs(creatures, self._quick_color_regions, prefer_uniform, 5) if creatures else []
+        normalized_species = (species or "").replace(" ", "").replace("-", "").lower()
+        allow_sexless = "maelizard" in normalized_species or "maeguana" in normalized_species
+        self.quick_color_table.setHorizontalHeaderLabels(
+            ["Parent 1", "Parent 2", "Suggested combo", "Combo chance", "Any new combo"]
+            if allow_sexless else ["Male", "Female", "Suggested combo", "Combo chance", "Any new combo"]
+        )
+        self._quick_color_pairs = rank_quick_color_pairs(
+            creatures, self._quick_color_regions, prefer_uniform, 5, allow_sexless=allow_sexless
+        ) if creatures else []
         self.quick_color_table.setRowCount(len(self._quick_color_pairs))
         for row, proposal in enumerate(self._quick_color_pairs):
             combo = " · ".join(f"R{region}: {color_id}" for region, color_id in proposal["combo"].items())
@@ -1032,16 +1042,22 @@ class MainWindow(QMainWindow):
             self.breeding_plan_detail.setText("Choose target colors to generate a breeding tree.")
             return
         targets = {region: color_id for region, color_id in self._breeding_targets.items()}
+        normalized_species = (species or "").replace(" ", "").replace("-", "").lower()
+        allow_sexless = "maelizard" in normalized_species or "maeguana" in normalized_species
         males = [c for c in creatures if c["sex"].lower() == "male"]
         females = [c for c in creatures if c["sex"].lower() == "female"]
-        if not males or not females:
+        if (len(creatures) < 2) if allow_sexless else (not males or not females):
             self.breeding_pairs_table.setRowCount(0)
             self.breeding_stats_table.setRowCount(0)
             self._breeding_pairs = []
             self.breeding_plan_scene.clear()
-            self.breeding_plan_detail.setText("Both sexes are required.")
+            self.breeding_plan_detail.setText("At least two creatures are required." if allow_sexless else "Both sexes are required.")
             return
-        self._breeding_pairs = rank_breeding_pairs(creatures, targets, 12)
+        self.breeding_pairs_table.setHorizontalHeaderLabels(
+            ["Parent 1", "Parent 2", "Target match", "Chance"]
+            if allow_sexless else ["Male", "Female", "Target match", "Chance"]
+        )
+        self._breeding_pairs = rank_breeding_pairs(creatures, targets, 12, allow_sexless=allow_sexless)
         self.breeding_pairs_table.setRowCount(len(self._breeding_pairs))
         for row_index, pair in enumerate(self._breeding_pairs):
             region_text = " · ".join(f"R{region}: {chance:.0%}" for region, chance in sorted(pair["regions"].items()))
@@ -1050,7 +1066,9 @@ class MainWindow(QMainWindow):
                 self.breeding_pairs_table.setItem(row_index, col, QTableWidgetItem(value))
         self.breeding_pairs_table.selectRow(0)
         self.show_breeding_pair_stats()
-        self._breeding_plan = plan_color_breeding(creatures, targets, max_generations=4)
+        self._breeding_plan = plan_color_breeding(
+            creatures, targets, max_generations=4, allow_sexless=allow_sexless
+        )
         self.render_breeding_plan()
 
     def render_breeding_plan(self):
@@ -1077,73 +1095,136 @@ class MainWindow(QMainWindow):
         for node in nodes.values():
             generations.setdefault(node["generation"], []).append(node)
         positions = {}
-        card_width, card_height, column_gap, row_gap = 208, 66, 112, 34
+        card_width, card_height, column_gap, row_gap = 372, 214, 150, 42
         for generation, group in generations.items():
             group.sort(key=lambda node: node["node_id"])
             for index, node in enumerate(group):
                 positions[node["node_id"]] = (generation * (card_width + column_gap), index * (card_height + row_gap))
 
-        # Draw two incoming arrows for every offspring: one from each actual parent.
         for step in steps:
             child_x, child_y = positions[step["offspring"]["node_id"]]
             for parent in (step["male"], step["female"]):
                 parent_x, parent_y = positions[parent["node_id"]]
-                start = QPointF(parent_x + card_width, parent_y + card_height / 2)
-                end = QPointF(child_x, child_y + card_height / 2)
-                line = QGraphicsLineItem(start.x(), start.y(), end.x(), end.y())
+                start_point = QPointF(parent_x + card_width, parent_y + card_height / 2)
+                end_point = QPointF(child_x, child_y + card_height / 2)
+                line = QGraphicsLineItem(start_point.x(), start_point.y(), end_point.x(), end_point.y())
                 line.setPen(QPen(QColor("#52677F"), 2))
                 line.setZValue(-2)
                 scene.addItem(line)
-                angle = math.atan2(end.y() - start.y(), end.x() - start.x())
-                size = 10
-                left = QPointF(end.x() - size * math.cos(angle - 0.48),
-                               end.y() - size * math.sin(angle - 0.48))
-                right_point = QPointF(end.x() - size * math.cos(angle + 0.48),
-                                      end.y() - size * math.sin(angle + 0.48))
-                arrow = QGraphicsPolygonItem(QPolygonF([end, left, right_point]))
+                angle = math.atan2(end_point.y() - start_point.y(), end_point.x() - start_point.x())
+                size = 11
+                left = QPointF(end_point.x() - size * math.cos(angle - 0.48), end_point.y() - size * math.sin(angle - 0.48))
+                right_point = QPointF(end_point.x() - size * math.cos(angle + 0.48), end_point.y() - size * math.sin(angle + 0.48))
+                arrow = QGraphicsPolygonItem(QPolygonF([end_point, left, right_point]))
                 arrow.setBrush(QBrush(QColor("#70A9E8")))
                 arrow.setPen(QPen(QColor("#70A9E8"), 1))
                 arrow.setZValue(-1)
                 scene.addItem(arrow)
 
         first_item = None
+        self._planner_portrait_workers = []
         for node_id, node in nodes.items():
             x, y = positions[node_id]
             generated = node["generation"] > 0
-            rect = QGraphicsRectItem(x, y, card_width, card_height)
-            rect.setBrush(QBrush(QColor("#1C2938" if generated else "#19212B")))
-            rect.setPen(QPen(QColor("#398DE5" if generated else "#465363"), 2 if generated else 1))
-            rect.setFlag(QGraphicsRectItem.ItemIsSelectable, True)
-            rect.setData(0, node_steps.get(node_id))
-            rect.setZValue(1)
-            scene.addItem(rect)
+            card = QGraphicsRectItem(x, y, card_width, card_height)
+            card.setBrush(QBrush(QColor("#1C2938" if generated else "#19212B")))
+            card.setPen(QPen(QColor("#398DE5" if generated else "#465363"), 2 if generated else 1))
+            card.setFlag(QGraphicsRectItem.ItemIsSelectable, True)
+            card.setData(0, node_steps.get(node_id))
+            card.setZValue(1)
+            scene.addItem(card)
 
             title = QGraphicsTextItem(node["name"])
             title.setDefaultTextColor(QColor("#F3F5F8"))
-            title.setFont(QFont("Segoe UI", 10, QFont.DemiBold))
-            title.setPos(x + 10, y + 8)
+            title.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
+            title.setPos(x + 150, y + 10)
             title.setAcceptedMouseButtons(Qt.NoButton)
-            title.setZValue(2)
+            title.setZValue(3)
             scene.addItem(title)
-            sex_label = "MALE" if node["sex"] == "male" else "FEMALE"
-            origin_label = f"GEN {node['generation']} · {sex_label}" if generated else f"LIBRARY · {sex_label}"
+
+            sex = node.get("sex", "unknown")
+            sex_label = sex.upper() if sex in ("male", "female") else ""
+            origin_label = f"GENERATION {node['generation']}" if generated else "LIBRARY CREATURE"
+            if sex_label:
+                origin_label += f" · {sex_label}"
             subtitle = QGraphicsTextItem(origin_label)
             subtitle.setDefaultTextColor(QColor("#91A1B5"))
             subtitle.setFont(QFont("Segoe UI", 8))
-            subtitle.setPos(x + 10, y + 38)
+            subtitle.setPos(x + 150, y + 34)
             subtitle.setAcceptedMouseButtons(Qt.NoButton)
-            subtitle.setZValue(2)
+            subtitle.setZValue(3)
             scene.addItem(subtitle)
-            if generated and first_item is None:
-                first_item = rect
 
-        scene.setSceneRect(scene.itemsBoundingRect().adjusted(-24, -24, 24, 24))
+            portrait_item = QGraphicsPixmapItem()
+            portrait_item.setPos(x + 12, y + 38)
+            portrait_item.setZValue(3)
+            scene.addItem(portrait_item)
+            creature_data = node.get("creature") or {}
+            portrait_worker = PortraitWorker(
+                node_id, getattr(self, "_breeding_species_tag", ""),
+                getattr(self, "_breeding_current_species", ""),
+                getattr(self, "_breeding_species_path", ""),
+                creature_data.get("colors") or {}, self
+            )
+            self._planner_portrait_workers.append(portrait_worker)
+            portrait_worker.completed.connect(
+                lambda _node, image_bytes, _message, item=portrait_item: self.apply_planner_portrait(item, image_bytes)
+            )
+            portrait_worker.finished.connect(
+                lambda worker=portrait_worker: self._planner_portrait_workers.remove(worker)
+                if worker in self._planner_portrait_workers else None
+            )
+            portrait_worker.start()
+
+            stat_points = creature_data.get("stat_points") or {}
+            stat_text = [f"{stat}: {int(stat_points[stat])}" for stat in ("Health", "Stamina", "Weight", "Melee Damage") if stat in stat_points]
+            if not stat_text:
+                stat_text = ["Wild stat allocation not simulated"] if generated else ["No stat allocation available"]
+            stats_item = QGraphicsTextItem("\n".join(stat_text))
+            stats_item.setDefaultTextColor(QColor("#C5CEDA"))
+            stats_item.setFont(QFont("Segoe UI", 8))
+            stats_item.setPos(x + 150, y + 60)
+            stats_item.setTextWidth(205)
+            stats_item.setAcceptedMouseButtons(Qt.NoButton)
+            stats_item.setZValue(3)
+            scene.addItem(stats_item)
+
+            colors = creature_data.get("colors") or {}
+            chip_x, chip_y = x + 12, y + 174
+            for region in getattr(self, "_breeding_active_regions", range(6)):
+                color = colors.get(str(region), colors.get(region)) or {}
+                swatch = QGraphicsRectItem(chip_x, chip_y, 43, 16)
+                swatch.setBrush(QBrush(QColor(color.get("hex", "#303844"))))
+                swatch.setPen(QPen(QColor("#647184"), 1))
+                swatch.setZValue(3)
+                swatch.setAcceptedMouseButtons(Qt.NoButton)
+                scene.addItem(swatch)
+                swatch_label = QGraphicsTextItem(f"R{region} · {color.get('ark_color_id', '—')}")
+                swatch_label.setDefaultTextColor(QColor("#AEB8C8"))
+                swatch_label.setFont(QFont("Segoe UI", 7))
+                swatch_label.setPos(chip_x, chip_y + 17)
+                swatch_label.setAcceptedMouseButtons(Qt.NoButton)
+                swatch_label.setZValue(3)
+                scene.addItem(swatch_label)
+                chip_x += 58
+            if generated and first_item is None:
+                first_item = card
+
+        scene.setSceneRect(scene.itemsBoundingRect().adjusted(-60, -60, 60, 60))
         self.breeding_plan_view.fit_scene()
         if first_item is not None:
             first_item.setSelected(True)
         self.breeding_plan_detail.setText(
             f"{plan['generations']} generation(s) · {plan['probability']:.1%} chance of the target colors"
         )
+
+    @staticmethod
+    def apply_planner_portrait(item, image_bytes):
+        if not image_bytes:
+            return
+        pixmap = QPixmap()
+        if pixmap.loadFromData(image_bytes, "PNG"):
+            item.setPixmap(pixmap.scaled(126, 124, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def show_breeding_plan_step(self):
         selected = self.breeding_plan_scene.selectedItems()
@@ -1153,8 +1234,12 @@ class MainWindow(QMainWindow):
         if not step:
             return
         male, female, child = step["male"], step["female"], step["offspring"]
+        if male.get("sex") == "unknown" or female.get("sex") == "unknown":
+            pairing = f"{male['name']} + {female['name']}"
+        else:
+            pairing = f"{male['name']} ♂ + {female['name']} ♀"
         self.breeding_plan_detail.setText(
-            f"{male['name']} ♂ + {female['name']} ♀ → {child['name']} · {step['conditional_probability']:.0%} hatch chance"
+            f"{pairing} → {child['name']} · {step['conditional_probability']:.0%} hatch chance"
         )
         self._populate_breeding_stats(male, female)
 
@@ -1180,7 +1265,7 @@ class MainWindow(QMainWindow):
     def display_sex(species, sex):
         normalized_species = (species or "").replace(" ", "").lower()
         normalized_sex = (sex or "").strip().lower()
-        if "maelizard" in normalized_species:
+        if "maelizard" in normalized_species or "maeguana" in normalized_species:
             return "—"
         if normalized_sex in ("male", "female"):
             return normalized_sex.title()

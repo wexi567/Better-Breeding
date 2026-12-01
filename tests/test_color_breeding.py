@@ -111,3 +111,24 @@ def test_quick_color_ignores_pairs_that_cannot_produce_a_new_combination():
     male = creature("Male", "M", {0: {"ark_color_id": 5}})
     female = creature("Female", "F", {0: {"ark_color_id": 5}})
     assert rank_quick_color_pairs([male, female], [0]) == []
+
+
+
+def test_sexless_species_can_breed_without_sex_labels():
+    from better_breeding.breeding import plan_color_breeding
+    first = creature("Unknown", "Maeguana A", {0: {"ark_color_id": 1}})
+    second = creature("Unknown", "Maeguana B", {0: {"ark_color_id": 79}})
+    pairs = rank_breeding_pairs([first, second], {0: 79}, allow_sexless=True)
+    assert len(pairs) == 1
+    assert {pairs[0]["male"]["name"], pairs[0]["female"]["name"]} == {"Maeguana A", "Maeguana B"}
+    plan = plan_color_breeding([first, second], {0: 79}, max_generations=2, allow_sexless=True)
+    assert plan is not None and plan["generations"] == 1
+    assert plan["steps"][0]["offspring"]["sex"] == "unknown"
+
+
+def test_sexless_quick_color_uses_distinct_unknown_sex_parents():
+    first = creature("Unknown", "A", {0: {"ark_color_id": 1}})
+    second = creature("Unknown", "B", {0: {"ark_color_id": 2}})
+    proposals = rank_quick_color_pairs([first, second], [0], allow_sexless=True)
+    assert len(proposals) == 1
+    assert {proposals[0]["male"]["name"], proposals[0]["female"]["name"]} == {"A", "B"}

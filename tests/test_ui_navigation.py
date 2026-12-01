@@ -87,8 +87,8 @@ def test_color_breeding_tab_uses_library_species_and_pure_inheritance():
     assert 'self.breeding_species_list.currentItemChanged.connect(self.show_color_breeding_species)' in source
     assert 'get_active_color_regions(' in source
     assert 'grid.addWidget(tile, index // 5, index % 5)' in source
-    assert 'rank_breeding_pairs(creatures, targets, 12)' in source
-    assert 'if not males or not females:' in source
+    assert 'rank_breeding_pairs(creatures, targets, 12, allow_sexless=allow_sexless)' in source
+    assert 'if (len(creatures) < 2) if allow_sexless else (not males or not females):' in source
     assert 'self.main_tabs.addTab(page, "Library")' in source
     assert 'points_heading = QLabel' not in source
 
@@ -121,8 +121,9 @@ def test_breeding_colors_merge_payload_database_and_raw_export_sources():
 def test_breeding_planner_is_visual_and_selectable():
     source = APP.read_text(encoding="utf-8")
     assert 'self.breeding_plan_scene.selectionChanged.connect(self.show_breeding_plan_step)' in source
-    assert 'plan_color_breeding(creatures, targets, max_generations=4)' in source
-    assert 'rect.setFlag(QGraphicsRectItem.ItemIsSelectable, True)' in source
+    assert 'plan_color_breeding(' in source and 'allow_sexless=allow_sexless' in source
+    assert 'card.setFlag(QGraphicsRectItem.ItemIsSelectable, True)' in source
+    assert 'QGraphicsPixmapItem()' in source
 
 
 def test_color_breeding_planner_supports_drag_zoom_and_pedigree_arrows():
@@ -163,3 +164,19 @@ def test_quick_color_tab_ranks_five_new_color_combinations_and_has_uniformity_op
     assert 'rank_quick_color_pairs(creatures, self._quick_color_regions, prefer_uniform, 5)' in source
     assert 'self.quick_color_table.setHorizontalHeaderLabels' in source
     assert 'def show_quick_color_selection(self):' in source
+
+
+
+def test_rock_drake_uses_five_active_color_regions():
+    import json
+    regions = json.loads((APP.parent / "color_regions_asa.json").read_text(encoding="utf-8"))
+    expected = [0, 1, 3, 4, 5]
+    assert regions["names"]["rockdrake"] == expected
+    assert regions["blueprints"]["/game/aberration/dinos/rockdrake/rockdrake_character_bp.rockdrake_character_bp"] == expected
+
+
+def test_planner_canvas_has_expanded_zoom_and_two_axis_scrollbars():
+    source = APP.read_text(encoding="utf-8")
+    assert 'setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)' in source
+    assert 'setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)' in source
+    assert '0.05 <= next_zoom <= 12.0' in source

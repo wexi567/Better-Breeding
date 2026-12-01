@@ -28,22 +28,26 @@ def color_combination_probability(male, female, targets):
     return total, chances
 
 
-def rank_breeding_pairs(creatures, targets, limit=10):
-    """Rank all known-sex male/female pairs for the selected target colors."""
-    males = [c for c in creatures if str(c.get("sex", "")).lower() == "male"]
-    females = [c for c in creatures if str(c.get("sex", "")).lower() == "female"]
+def rank_breeding_pairs(creatures, targets, limit=10, allow_sexless=False):
+    """Rank parent pairs; sexless species may use any two distinct individuals."""
+    if allow_sexless:
+        parents = list(creatures)
+        pairs = ((parents[i], parents[j]) for i in range(len(parents)) for j in range(i + 1, len(parents)))
+    else:
+        males = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "male"]
+        females = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "female"]
+        pairs = ((male, female) for male in males for female in females)
     ranked = []
-    for male in males:
-        for female in females:
-            total, chances = color_combination_probability(male, female, targets)
-            ranked.append({"male": male, "female": female, "probability": total, "regions": chances})
+    for parent1, parent2 in pairs:
+        total, chances = color_combination_probability(parent1, parent2, targets)
+        ranked.append({"male": parent1, "female": parent2, "probability": total, "regions": chances})
     ranked.sort(key=lambda item: (-item["probability"], -sum(v == 1.0 for v in item["regions"].values()),
                                   str(item["male"].get("name", "")), str(item["female"].get("name", ""))))
     return ranked[:max(1, int(limit))]
 
 
 
-def rank_quick_color_pairs(creatures, regions, prefer_uniform=False, limit=5):
+def rank_quick_color_pairs(creatures, regions, prefer_uniform=False, limit=5, allow_sexless=False):
     """Rank Library male/female pairs by probability of a previously unseen color combination.
 
     Each active region independently inherits one parent's color (50/50 when
@@ -63,18 +67,20 @@ def rank_quick_color_pairs(creatures, regions, prefer_uniform=False, limit=5):
             values.append(int(color_id))
         return tuple(values)
     existing = {combo for creature in creatures if (combo := combo_for(creature)) is not None}
-    males = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "male"]
-    females = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "female"]
+    if allow_sexless:
+        parents = list(creatures)
+        parent_pairs = ((parents[i], parents[j]) for i in range(len(parents)) for j in range(i + 1, len(parents)))
+    else:
+        males = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "male"]
+        females = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "female"]
+        parent_pairs = ((male, female) for male in males for female in females)
     ranked = []
-    for male in males:
+    for male, female in parent_pairs:
         male_combo = combo_for(male)
-        if male_combo is None:
+        female_combo = combo_for(female)
+        if male_combo is None or female_combo is None:
             continue
-        for female in females:
-            female_combo = combo_for(female)
-            if female_combo is None:
-                continue
-            outcomes = [((), 1.0)]
+        outcomes = [((), 1.0)]
             for male_id, female_id in zip(male_combo, female_combo):
                 choices = ((male_id, 1.0),) if male_id == female_id else ((male_id, 0.5), (female_id, 0.5))
                 outcomes = [(prefix + (color_id,), probability * chance)
@@ -161,7 +167,7 @@ def _possible_offspring_masks(male, female, regions, target_ids):
     return [(mask, probability) for mask, probability in outcomes if probability > 0.0]
 
 
-def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2):
+def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2, allow_sexless=False):
     """Find the strongest feasible breeding route to all requested region colors.
 
     Sex of offspring is selectable as a planning requirement; sex odds are not
@@ -177,12 +183,17 @@ def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2
     base = []
     for index, creature in enumerate(creatures):
         sex = str(creature.get("sex", "")).strip().lower()
-        if sex not in ("male", "female"):
+        if allow_sexless:
+            sex = "unknown"
+        elif sex not in ("male", "female"):
             continue
         base.append({"node_id": f"base:{creature.get('id', index)}", "name": creature.get("name") or "Unnamed",
                      "sex": sex, "generation": 0, "mask": _target_mask(creature, regions, target_ids),
                      "probability": 1.0, "creature": creature, "parents": None, "conditional": 1.0})
-    if not any(node["sex"] == "male" for node in base) or not any(node["sex"] == "female" for node in base):
+    if allow_sexless:
+        if len(base) < 2:
+            return None
+    elif not any(node["sex"] == "male" for node in base) or not any(node["sex"] == "female" for node in base):
         return None
     best_by_state = {}
     complete = []
@@ -205,24 +216,27 @@ def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2
         return probability
     for generation in range(1, max(1, int(max_generations)) + 1):
         pool = list(generated_by_id.values())
-        males = [node for node in pool if node["sex"] == "male"]
-        females = [node for node in pool if node["sex"] == "female"]
+        if allow_sexless:
+            parent_pairs = ((pool[i], pool[j]) for i in range(len(pool)) for j in range(i + 1, len(pool))
+                            if max(pool[i]["generation"], pool[j]["generation"]) == generation - 1)
+        else:
+            males = [node for node in pool if node["sex"] == "male"]
+            females = [node for node in pool if node["sex"] == "female"]
+            parent_pairs = ((male, female) for male in males for female in females
+                            if max(male["generation"], female["generation"]) == generation - 1)
         new_nodes = []
-        for male in males:
-            for female in females:
-                if max(male["generation"], female["generation"]) != generation - 1:
-                    continue
-                if male["node_id"] == female["node_id"]:
-                    continue
-                # Avoid re-breeding the exact same pair when it cannot advance the search.
-                for mask, conditional in _possible_offspring_masks(male["creature"] if male["generation"] == 0 else {
+        for male, female in parent_pairs:
+            if male["node_id"] == female["node_id"]:
+                continue
+            # Avoid re-breeding the exact same pair when it cannot advance the search.
+            for mask, conditional in _possible_offspring_masks(male["creature"] if male["generation"] == 0 else {
                         "colors": {str(r): {"ark_color_id": target_ids[r]} for i, r in enumerate(regions) if male["mask"] & (1 << i)}
                     }, female["creature"] if female["generation"] == 0 else {
                         "colors": {str(r): {"ark_color_id": target_ids[r]} for i, r in enumerate(regions) if female["mask"] & (1 << i)}
                     }, regions, target_ids):
                     if conditional <= 0.0:
                         continue
-                    for offspring_sex in ("male", "female"):
+                    for offspring_sex in (("unknown",) if allow_sexless else ("male", "female")):
                         next_id += 1
                         child = {"node_id": f"g{generation}:{next_id}", "name": f"X{generation}-{next_id}",
                                  "sex": offspring_sex, "generation": generation, "mask": mask,

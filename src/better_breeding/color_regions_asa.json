@@ -147,7 +147,6 @@
     "/game/aberration/dinos/rockdrake/rockdrake_character_bp.rockdrake_character_bp": [
       0,
       1,
-      2,
       3,
       4,
       5
@@ -1004,7 +1003,6 @@
     "/game/genesis/dinos/missionvariants/gauntlet/lunar/rockdrake_character_bp_gauntlet.rockdrake_character_bp_gauntlet": [
       0,
       1,
-      2,
       3,
       4,
       5
@@ -2224,7 +2222,6 @@
     "/game/genesis2/dinos/summoner/summoneddinos/rockdrake_character_bp_summoned.rockdrake_character_bp_summoned": [
       0,
       1,
-      2,
       3,
       4,
       5
@@ -3143,7 +3140,6 @@
     "/game/genesis2/missions/modularmission/gauntlet2/sta/dinos/rockdrake_character_bp_sta.rockdrake_character_bp_sta": [
       0,
       1,
-      2,
       3,
       4,
       5
@@ -7227,7 +7223,6 @@
     "rockdrake": [
       0,
       1,
-      2,
       3,
       4,
       5

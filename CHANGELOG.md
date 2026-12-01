@@ -1,3 +1,9 @@
+## 0.1.27
+- Corrected Rock Drake's active color regions to 0, 1, 3, 4 and 5 across its standard ASA blueprint variants.
+- Enabled color breeding, Quick Color pair ranking and multi-generation planning for sexless Maeguana/Maelizard using any two distinct Library creatures.
+- Replaced compact planner tiles with detailed creature cards showing portrait, generation, color regions and available wild stat points.
+- Expanded planner navigation with horizontal and vertical scrollbars, hand-drag panning and a wider zoom range.
+
 ## 0.1.26
 - Color picker height now adapts to the number of available colors, keeping five columns and scrolling only when needed.
 - Hovering a color swatch previews it directly on the creature artwork without committing the selection.
