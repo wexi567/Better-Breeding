@@ -57,8 +57,8 @@ def test_library_detail_card_is_responsive_and_keeps_dark_theme():
 
 def test_recent_exports_hide_imprint_mutations_and_colors_columns():
     source = APP.read_text(encoding="utf-8")
-    assert 'self.table = QTableWidget(0, 5)' in source
-    assert '["Species", "Name", "Level", "Sex", ""]' in source
+    assert 'self.table = QListWidget()' in source
+    assert 'self.table.setItemWidget(item, card)' in source
     assert "f'Imprint'" not in source
 
 
@@ -368,10 +368,12 @@ def test_creatures_can_be_removed_from_library_and_recent_exports():
     database = (APP.parents[0] / "database.py").read_text(encoding="utf-8")
     assert 'def delete_creature(self, creature_id):' in source
     assert 'self.db.delete(creature_id)' in source
-    assert 'self.library_list.setItemWidget(item, row_widget)' in source
+    assert 'self.library_list.setItemWidget(item, card)' in source
     assert 'self.library_delete_button.clicked.connect' in source
     assert 'self.library_delete_button.setEnabled(True)' in source
-    assert 'self.table.setCellWidget(r, 4, delete_button)' in source
+    assert 'self.recent_delete_button.clicked.connect' in source
+    assert 'def _create_collection_card(self, row, kind):' in source
+    assert 'def _apply_collection_thumbnail(self, kind, creature_id, label, image_bytes):' in source
     assert 'def delete(self, creature_id):' in database
 
 
@@ -438,3 +440,29 @@ def test_theme_switch_recolors_local_panels_and_saved_planner_portraits():
     assert '"#26364A": colors[3]' in theme
     assert "def themed_style(self, stylesheet):" in theme
     assert "self.themed_style(" in source[source.index("def _refresh_saved_planner_combo"):source.index("def _apply_saved_planner_thumbnail")]
+
+
+
+def test_color_breeding_and_quick_color_use_the_full_asa_palette():
+    source = APP.read_text(encoding="utf-8")
+    parser = (APP.parents[0] / "ark_export.py").read_text(encoding="utf-8")
+    assert "get_ark_color_palette" in source
+    assert "options = {int(color_id): dict(color) for color_id, color in palette.items()} if enabled else {}" in source
+    assert "def get_ark_color_palette():" in parser
+    assert "ark_color_name" in parser
+
+
+def test_quick_color_limits_founders_and_bounds_expensive_planner_searches():
+    source = APP.read_text(encoding="utf-8")
+    breeding = (APP.parents[0] / "breeding.py").read_text(encoding="utf-8")
+    assert "founders = self._select_founders()" in source
+    assert "while len(selected) < 6" in source
+    assert "limit=30, max_generations=4" in source
+    assert "search_limit = min(len(candidate_list), max(24, int(limit)))" in breeding
+
+
+def test_quick_color_filter_reflows_visible_cards_without_empty_grid_cells():
+    source = APP.read_text(encoding="utf-8")
+    filters = source[source.index("def apply_quick_color_filters"):source.index("def _render_quick_color_variants")]
+    assert "self.quick_color_grid.addWidget(card, index // 3, index % 3)" in filters
+    assert "card.setVisible(False)" in filters
