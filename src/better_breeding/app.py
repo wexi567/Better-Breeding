@@ -288,6 +288,57 @@ class QuickColorGalleryWorker(QThread):
                 self.completed.emit(index, None, message)
 
 
+
+
+class BreedingLibraryWorker(QThread):
+    completed = Signal(dict)
+    def __init__(self, database, query="", parent=None):
+        super().__init__(parent)
+        self.database, self.query = database, query
+    def run(self):
+        groups = {}
+        try:
+            for row in self.database.list():
+                if self.isInterruptionRequested():
+                    return
+                try: payload = json.loads(row.get("payload_json") or "{}")
+                except (TypeError, ValueError): payload = {}
+                raw = payload.get("raw_text", "")
+                if raw:
+                    try:
+                        parsed = parse_export(raw, row.get("source_file") or "").to_dict()
+                        for key in ("stat_points","stat_point_ranges","stat_mutations","stats","species_path","species_tag"):
+                            if not payload.get(key) and parsed.get(key): payload[key] = parsed[key]
+                    except Exception: pass
+                colors = {}
+                for source in (payload.get("colors"), row.get("colors_json")):
+                    if isinstance(source, str):
+                        try: source = json.loads(source)
+                        except (TypeError, ValueError): source = {}
+                    if isinstance(source, dict):
+                        for region, color in source.items():
+                            if isinstance(color, dict) and color.get("ark_color_id") is not None: colors[str(region)] = dict(color)
+                if raw:
+                    try:
+                        for region, color in parse_color_regions(raw).items():
+                            if isinstance(color, dict) and color.get("ark_color_id") is not None:
+                                colors[str(region)] = {**color, **colors.get(str(region), {})}
+                    except Exception: pass
+                stats, mutations = payload.get("stat_points") or {}, payload.get("stat_mutations") or {}
+                if stats: stats = {k:max(0,int(v or 0)-int(mutations.get(k,0) or 0)) for k,v in stats.items()}
+                elif payload.get("stat_point_ranges"):
+                    stats = {k:(v.get("wild") or [0])[0] for k,v in payload["stat_point_ranges"].items()}
+                original = row.get("name")
+                name = ((row.get("display_name") or original) if CreatureDatabase._is_export_filename(original)
+                        else original or row.get("display_name") or "Unnamed")
+                creature = {"id":row["id"],"name":name,"species":row.get("species") or "Unknown species",
+                    "sex":row.get("sex") or "Unknown","level":row.get("level"),"colors":colors,"stat_points":stats,
+                    "stats":payload.get("stats") or {},"species_path":payload.get("species_path",""),"species_tag":payload.get("species_tag","")}
+                if self.query and self.query not in creature["species"].casefold(): continue
+                groups.setdefault(creature["species"], []).append(creature)
+        except Exception: groups = {}
+        if not self.isInterruptionRequested(): self.completed.emit(dict(sorted(groups.items(), key=lambda x:x[0].casefold())))
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -306,10 +357,30 @@ class MainWindow(QMainWindow):
 
     def load_settings(self):
         try:
-            return json.loads(self.settings_path.read_text(encoding="utf-8"))
+            settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
+            if not isinstance(settings, dict):
+                settings = {}
         except Exception:
             folder = default_export_folder()
-            return {"watch_folder": folder, "auto_import": bool(folder)}
+            settings = {"watch_folder": folder, "auto_import": bool(folder)}
+        settings.setdefault("theme", "Midnight Blue")
+        return settings
+
+    def apply_color_theme(self, name):
+        palettes = {
+            "Midnight Blue": ("#111318","#0D0F13","#181C24","#263D56","#398DE5","#2878D0","#171E28","#293544"),
+            "Obsidian": ("#101012","#09090B","#19191E","#34343D","#A0A0B0","#666675","#202027","#373740"),
+            "Emerald": ("#101714","#090F0C","#17231D","#244638","#42B883","#27865D","#192A22","#2C493B"),
+            "Amethyst": ("#15111A","#0D0912","#211A2B","#403050","#B58AE8","#8154B8","#261F32","#443752"),
+            "Crimson": ("#191113","#10090B","#28191D","#4A252D","#E36B78","#B83D50","#2B1D22","#4A3038"),
+            "Arctic": ("#111820","#0A1118","#1B2935","#2B4B60","#67BCEB","#328EBB","#1D2D3A","#38566A"),
+        }
+        colors = palettes.get(name, palettes["Midnight Blue"])
+        stylesheet = DARK
+        for old, new in zip(("#111318","#0D0F13","#181C24","#263D56","#398DE5","#2878D0","#171E28","#293544"), colors):
+            stylesheet = stylesheet.replace(old, new)
+        QApplication.instance().setStyleSheet(stylesheet)
+        self.settings["theme"] = name
 
     def save_settings(self):
         APP_DIR.mkdir(parents=True, exist_ok=True)
@@ -762,15 +833,21 @@ class MainWindow(QMainWindow):
 
         filter_header = QHBoxLayout()
         filter_header.addWidget(QLabel("TARGET COLORS"))
-        self.quick_color_any_region_button = QPushButton("Any region · Any")
-        self.quick_color_any_region_button.setMinimumHeight(40)
-        self.quick_color_any_region_button.clicked.connect(self.choose_quick_color_any_region)
-        filter_header.addWidget(self.quick_color_any_region_button)
         filter_header.addStretch()
         clear_targets = QPushButton("Clear targets")
         clear_targets.clicked.connect(self.clear_quick_color_targets)
         filter_header.addWidget(clear_targets)
         layout.addLayout(filter_header)
+        self.quick_color_any_region_grid = QGridLayout()
+        self.quick_color_any_region_grid.setSpacing(6)
+        self.quick_color_any_region_buttons = {}
+        for slot in range(6):
+            button = QPushButton(f"Any {slot + 1} · Any")
+            button.setMinimumHeight(36)
+            button.clicked.connect(lambda checked=False, s=slot: self.choose_quick_color_any_region(s))
+            self.quick_color_any_region_grid.addWidget(button, slot // 3, slot % 3)
+            self.quick_color_any_region_buttons[slot] = button
+        layout.addLayout(self.quick_color_any_region_grid)
         self.quick_color_region_grid = QGridLayout()
         self.quick_color_region_grid.setContentsMargins(0, 0, 0, 0)
         self.quick_color_region_grid.setSpacing(6)
@@ -844,7 +921,7 @@ class MainWindow(QMainWindow):
         regions = list(range(6)) if active is None else list(active)
         self._quick_color_regions = regions
         self._quick_color_targets = {}
-        self._quick_color_any_region_target = getattr(self, "_quick_color_any_region_target", None)
+        self._quick_color_any_region_targets = list(getattr(self, "_quick_color_any_region_targets", [None] * 6))
         self._quick_color_color_options = {}
         for region, button in self.quick_color_region_buttons.items():
             enabled = region in regions
@@ -859,7 +936,7 @@ class MainWindow(QMainWindow):
                         options.setdefault(int(color_id), color)
             self._quick_color_color_options[region] = options
             self._update_quick_color_region_button(region)
-        self._update_quick_color_any_region_button()
+        self._update_quick_color_any_region_buttons()
         normalized_species = (species or "").replace(" ", "").replace("-", "").lower()
         allow_sexless = "maelizard" in normalized_species or "maeguana" in normalized_species
         self._quick_color_variants = rank_quick_color_variants(creatures, regions, allow_sexless=allow_sexless, limit=120)
@@ -941,102 +1018,81 @@ class MainWindow(QMainWindow):
         popup.move(x, y)
         popup.show()
 
-    def choose_quick_color_any_region(self):
+    def choose_quick_color_any_region(self, slot):
         options = {}
-        for region_options in self._quick_color_color_options.values():
-            for color_id, data in region_options.items():
+        for group in self._quick_color_color_options.values():
+            for color_id, data in group.items():
                 options.setdefault(int(color_id), data)
         if not options:
             return
         popup = ColorPickerPopup(self, Qt.Popup | Qt.FramelessWindowHint)
         popup.setObjectName("Panel")
-        popup.setFixedWidth(5 * 58 + 6 * 5 + 16)
+        popup.setFixedWidth(5 * 58 + 46)
         outer = QVBoxLayout(popup)
-        outer.setContentsMargins(8, 8, 8, 8)
-        outer.setSpacing(6)
-        clear = QPushButton("Any color · Clear")
-        clear.setFixedHeight(28)
+        clear = QPushButton("Clear this Any Region filter")
         outer.addWidget(clear)
         host = QWidget()
         grid = QGridLayout(host)
-        grid.setContentsMargins(2, 2, 2, 2)
         grid.setSpacing(5)
-        selected = getattr(self, "_quick_color_any_region_target", None)
-        def pick(color_id):
+        targets = getattr(self, "_quick_color_any_region_targets", [None] * 6)
+        selected = targets[slot] if slot < len(targets) else None
+        def pick(value):
             popup.close()
-            self._quick_color_any_region_target = None if color_id is None else int(color_id)
-            self._update_quick_color_any_region_button()
+            while len(self._quick_color_any_region_targets) < 6:
+                self._quick_color_any_region_targets.append(None)
+            self._quick_color_any_region_targets[slot] = None if value is None else int(value)
+            self._update_quick_color_any_region_buttons()
             self.apply_quick_color_filters()
         clear.clicked.connect(lambda: pick(None))
         for index, (color_id, data) in enumerate(sorted(options.items())):
-            qcolor = QColor(data.get("hex") or "#343B46")
-            if not qcolor.isValid():
-                qcolor = QColor("#343B46")
-            luminance = (0.299*qcolor.red() + 0.587*qcolor.green() + 0.114*qcolor.blue()) / 255
-            foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
+            qc = QColor(data.get("hex") or "#343B46")
             tile = ColorSwatchButton(color_id)
             tile.setFixedSize(58, 42)
-            border = "#55A7FF" if color_id == selected else "#657080"
-            thickness = 3 if color_id == selected else 1
-            tile.setStyleSheet(f"QPushButton {{ background:{qcolor.name()}; color:{foreground}; border:{thickness}px solid {border}; border-radius:5px; font-weight:700; }} QPushButton:hover {{ border:3px solid #80C0FF; }}")
+            tile.setStyleSheet(f"QPushButton {{ background:{qc.name()}; color:#FFFFFF; border:{3 if color_id == selected else 1}px solid {'#55A7FF' if color_id == selected else '#657080'}; border-radius:5px; font-weight:700; }}")
             tile.setToolTip(data.get("ark_color_name") or f"ARK Color ID {color_id}")
             tile.clicked.connect(lambda checked=False, value=color_id: pick(value))
             grid.addWidget(tile, index // 5, index % 5)
-        rows = (len(options) + 4) // 5
-        content_height = rows * 42 + max(0, rows - 1) * 5 + 4
-        screen = popup.screen().availableGeometry()
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        scroll.setFixedHeight(min(content_height, max(80, min(360, int(screen.height() * 0.55)))))
+        scroll.setFixedHeight(min(((len(options)+4)//5)*47+4, 360))
         scroll.setWidget(host)
         outer.addWidget(scroll)
         popup.adjustSize()
-        x = min(max(screen.left(), QCursor.pos().x()), screen.right() - popup.width())
-        y = QCursor.pos().y() + 8
-        if y + popup.height() > screen.bottom():
-            y = max(screen.top(), QCursor.pos().y() - popup.height() - 8)
-        popup.move(x, y)
+        screen = popup.screen().availableGeometry()
+        popup.move(min(max(screen.left(), QCursor.pos().x()), screen.right()-popup.width()),
+                   min(QCursor.pos().y()+8, screen.bottom()-popup.height()))
         popup.show()
 
-    def _update_quick_color_any_region_button(self):
-        button = getattr(self, "quick_color_any_region_button", None)
-        if button is None:
-            return
-        target = getattr(self, "_quick_color_any_region_target", None)
-        if target is None:
-            button.setText("Any region · Any")
-            button.setStyleSheet("")
-            return
-        color = next((options[target] for options in self._quick_color_color_options.values()
-                      if target in options), {})
-        button.setText(f"Any region · ID {target}")
-        hex_color = color.get("hex")
-        if hex_color:
-            button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:#111318; border:2px solid #398DE5; font-weight:600; }}")
-        else:
-            button.setStyleSheet("border:2px solid #398DE5;")
+    def _update_quick_color_any_region_buttons(self):
+        targets = getattr(self, "_quick_color_any_region_targets", [None] * 6)
+        for slot, button in self.quick_color_any_region_buttons.items():
+            target = targets[slot] if slot < len(targets) else None
+            if target is None:
+                button.setText(f"Any {slot+1} · Any")
+                button.setStyleSheet("")
+            else:
+                color = next((opts[target] for opts in self._quick_color_color_options.values() if target in opts), {})
+                button.setText(f"Any {slot+1} · ID {target}")
+                button.setStyleSheet(f"background:{color['hex']};color:#111318;border:2px solid #398DE5;" if color.get("hex") else "border:2px solid #398DE5;")
 
     def clear_quick_color_targets(self):
         self._quick_color_targets = {}
-        self._quick_color_any_region_target = None
+        self._quick_color_any_region_targets = [None] * 6
         for region in self._quick_color_regions:
             self._update_quick_color_region_button(region)
-        self._update_quick_color_any_region_button()
+        self._update_quick_color_any_region_buttons()
         self.apply_quick_color_filters()
 
     def apply_quick_color_filters(self, *_):
         variants = getattr(self, "_quick_color_variants", [])
         targets = getattr(self, "_quick_color_targets", {})
-        any_region_target = getattr(self, "_quick_color_any_region_target", None)
+        any_targets = [v for v in getattr(self, "_quick_color_any_region_targets", [None]*6) if v is not None]
         filtered = [variant for variant in variants
-                    if all(variant.get("combo", {}).get(region) == color_id
-                           for region, color_id in targets.items())
-                    and (any_region_target is None or any(
-                        color_id == any_region_target for color_id in variant.get("combo", {}).values()
-                    ))]
+                    if all(variant.get("combo", {}).get(region) == color_id for region, color_id in targets.items())
+                    and all(any(color_id == target for color_id in variant.get("combo", {}).values())
+                            for target in any_targets)]
         self._render_quick_color_variants(filtered)
 
     def _render_quick_color_variants(self, variants):
@@ -1253,49 +1309,37 @@ class MainWindow(QMainWindow):
         self._breeding_loading = True
         self._breeding_load_token = getattr(self, "_breeding_load_token", 0) + 1
         token = self._breeding_load_token
-        self._breeding_load_rows = [dict(row) for row in self.db.list()]
-        self._breeding_load_index = 0
-        self._breeding_load_groups = {}
         self._breeding_previous_species = self.breeding_species_title.text()
         self._breeding_query = self.breeding_search.text().strip().casefold()
-        self.breeding_species_title.setText("Loading creature library…")
+        self.breeding_species_title.setText("Loading creature library in background…")
         self.breeding_species_list.setEnabled(False)
-        QTimer.singleShot(0, lambda: self._process_color_breeding_batch(token))
+        worker = BreedingLibraryWorker(self.db, self._breeding_query, self)
+        self._breeding_library_worker = worker
+        worker.completed.connect(lambda groups, t=token: self._finish_color_breeding_load(t, groups))
+        worker.start()
 
-    def _process_color_breeding_batch(self, token):
+    def _finish_color_breeding_load(self, token, groups):
         if token != getattr(self, "_breeding_load_token", None):
             return
-        rows = self._breeding_load_rows
-        end = min(self._breeding_load_index + 8, len(rows))
-        for row in rows[self._breeding_load_index:end]:
-            creature = self._breeding_payload(row)
-            if self._breeding_query and self._breeding_query not in creature["species"].casefold():
-                continue
-            self._breeding_load_groups.setdefault(creature["species"], []).append(creature)
-        self._breeding_load_index = end
-        if end < len(rows):
-            QTimer.singleShot(1, lambda: self._process_color_breeding_batch(token))
-            return
-        self._breeding_species = dict(sorted(self._breeding_load_groups.items(), key=lambda item: item[0].casefold()))
+        self._breeding_species = groups
         self._breeding_data_loaded = True
         self._breeding_loading = False
         self.breeding_species_list.setEnabled(True)
         self.breeding_species_list.blockSignals(True)
         self.breeding_species_list.clear()
-        for species, creatures in self._breeding_species.items():
-            item = QListWidgetItem(f"{species}\n{len(creatures)} creatures")
+        for species, creatures in groups.items():
+            item = QListWidgetItem(f"{species}\\n{len(creatures)} creatures")
             item.setData(Qt.UserRole, species)
             self.breeding_species_list.addItem(item)
-        selected = next((i for i in range(self.breeding_species_list.count())
-                         if self.breeding_species_list.item(i).data(Qt.UserRole) == self._breeding_previous_species), 0)
+        row = next((i for i in range(self.breeding_species_list.count())
+                    if self.breeding_species_list.item(i).data(Qt.UserRole) == self._breeding_previous_species), 0)
         if self.breeding_species_list.count():
-            self.breeding_species_list.setCurrentRow(selected)
+            self.breeding_species_list.setCurrentRow(row)
         self.breeding_species_list.blockSignals(False)
         if self.breeding_species_list.count():
             self.show_color_breeding_species(self.breeding_species_list.currentItem(), None)
         else:
             self.breeding_species_title.setText("No species in your library")
-            self.breeding_stats_table.setRowCount(0)
             self.breeding_portrait.clear()
             self.breeding_portrait.setText("Your library is empty")
         if getattr(self, "_quick_color_data_loaded", False):
@@ -1568,10 +1612,9 @@ class MainWindow(QMainWindow):
             sex = node.get("sex", "unknown")
             sex_label = sex.upper() if sex in ("male", "female") else "SEX —"
             individual_name = node.get("name") or creature_data.get("name") or "Unnamed"
-            stat_points = {key: value for key, value in (creature_data.get("stat_points") or {}).items()
-                           if key in ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage", "Movement Speed")}
-            stat_preview = {key: value for key, value in (node.get("stat_preview") or {}).items()
-                            if key in ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage", "Movement Speed")}
+            planner_stats = ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage")
+            stat_points = {key: value for key, value in (creature_data.get("stat_points") or {}).items() if key in planner_stats}
+            stat_preview = {key: value for key, value in (node.get("stat_preview") or {}).items() if key in planner_stats}
             if generated and stat_preview:
                 stat_lines = [f"{stat}: {values['high']} / {values['low']} ({values['high_chance']:.0%})"
                               for stat, values in stat_preview.items()]
@@ -1581,7 +1624,7 @@ class MainWindow(QMainWindow):
                 raw_stats = creature_data.get("stats") or {}
                 stat_lines = [f"{stat}: {value:g}" if isinstance(value, (int, float)) else f"{stat}: {value}"
                               for stat, value in raw_stats.items()
-                              if stat in ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage", "Movement Speed")][:7]
+                              if stat in ("Health", "Stamina", "Oxygen", "Food", "Weight", "Melee Damage")][:6]
             if not stat_lines:
                 stat_lines = ["No breedable stat data available"]
             panel = QWidget()
@@ -2238,8 +2281,12 @@ class MainWindow(QMainWindow):
     def settings_dialog(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Settings")
-        dialog.resize(600, 190)
+        dialog.resize(620, 250)
         form = QFormLayout(dialog)
+        theme = QComboBox()
+        theme.addItems(["Midnight Blue", "Obsidian", "Emerald", "Amethyst", "Crimson", "Arctic"])
+        theme.setCurrentText(self.settings.get("theme", "Midnight Blue"))
+        form.addRow("Color theme", theme)
         path_row = QHBoxLayout()
         path_edit = QLineEdit(self.settings.get("watch_folder", ""))
         browse = QPushButton("Browse…")
@@ -2255,7 +2302,8 @@ class MainWindow(QMainWindow):
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
         if dialog.exec() == QDialog.Accepted:
-            self.settings.update({"watch_folder": path_edit.text().strip(), "auto_import": auto.isChecked()})
+            self.settings.update({"watch_folder": path_edit.text().strip(), "auto_import": auto.isChecked(), "theme": theme.currentText()})
+            self.apply_color_theme(theme.currentText())
             self.save_settings()
             if self.watcher:
                 self.watcher.stop()
