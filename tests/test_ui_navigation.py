@@ -486,3 +486,9 @@ def test_quick_color_reuses_rankings_until_library_changes():
     assert 'cached_variants = self._quick_color_rank_cache.get(species)' in source
     assert 'self._quick_color_rank_cache[self._quick_color_species] = variants' in source
     assert 'self._quick_color_rank_cache.clear()' in source
+
+
+
+def test_collection_cards_normalize_sqlite_rows_before_using_mapping_access():
+    source = APP.read_text(encoding="utf-8")
+    assert "def _create_collection_card(self, row, kind):\n        row = dict(row)" in source
