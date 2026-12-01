@@ -494,6 +494,8 @@ class MainWindow(QMainWindow):
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         for col in range(1, 4):
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Fixed)
+        self.table.setColumnWidth(4, 42)
             self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
         self.table.itemSelectionChanged.connect(self.show_selected)
         lv.addWidget(self.table, 1)
@@ -1976,6 +1978,7 @@ class MainWindow(QMainWindow):
 
     def load_breeding_planner(self, name=None):
         name = name or self._selected_saved_planner_name
+        self._selected_saved_planner_name = name
         snapshot = self._saved_planners.get(name)
         if not snapshot:
             QMessageBox.information(self, "Load planner", "Select a saved planner first.")
