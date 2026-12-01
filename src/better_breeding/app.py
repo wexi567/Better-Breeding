@@ -2691,6 +2691,18 @@ class MainWindow(QMainWindow):
         self.library_portrait.setPixmap(QPixmap())
         self.library_portrait.setText(message or "Creature artwork unavailable")
 
+    def apply_portrait_result(self, creature_id, image_bytes, message):
+        if creature_id != self._portrait_request_id:
+            return
+        if image_bytes:
+            pixmap = QPixmap()
+            if pixmap.loadFromData(image_bytes, "PNG"):
+                self.portrait.setPixmap(pixmap)
+                self.portrait.setText("")
+                return
+        self.portrait.setPixmap(QPixmap())
+        self.portrait.setText(message or "Species portrait unavailable")
+
     def open_library_details(self):
         if self._library_selected_id is None:
             return
