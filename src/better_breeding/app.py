@@ -789,13 +789,13 @@ class MainWindow(QMainWindow):
         left_visual.addWidget(self.breeding_portrait, 1)
         self.breeding_region_grid = QGridLayout()
         self.breeding_region_grid.setContentsMargins(0, 0, 0, 0)
-        self.breeding_region_grid.setSpacing(6)
+        self.breeding_region_grid.setSpacing(5)
         self.breeding_region_buttons = {}
         for region in range(6):
             button = QPushButton(f"R{region} · Any")
             button.setMinimumHeight(40)
             button.clicked.connect(lambda checked=False, r=region: self.choose_breeding_color(r))
-            self.breeding_region_grid.addWidget(button, region // 3, region % 3)
+            self.breeding_region_grid.addWidget(button, 0, region)
             self.breeding_region_buttons[region] = button
         left_visual.addLayout(self.breeding_region_grid)
         controls = QHBoxLayout()
@@ -809,20 +809,27 @@ class MainWindow(QMainWindow):
         right_results = QVBoxLayout()
         right_results.setSpacing(7)
         planner_controls = QHBoxLayout()
-        planner_controls.addWidget(QLabel("Saved planners"))
-        self.planner_saved_combo = QComboBox()
-        self.planner_saved_combo.setMinimumWidth(150)
-        planner_controls.addWidget(self.planner_saved_combo, 1)
-        save_planner = QPushButton("Save")
-        load_planner = QPushButton("Load")
-        rename_planner = QPushButton("Rename")
+        planner_controls.addWidget(QLabel("SAVED PLANNERS"))
+        planner_controls.addStretch()
+        save_planner = QPushButton("Save planner")
+        rename_planner = QPushButton("Rename selected")
         save_planner.clicked.connect(self.save_breeding_planner)
-        load_planner.clicked.connect(self.load_breeding_planner)
         rename_planner.clicked.connect(self.rename_breeding_planner)
         planner_controls.addWidget(save_planner)
-        planner_controls.addWidget(load_planner)
         planner_controls.addWidget(rename_planner)
         right_results.addLayout(planner_controls)
+        self.saved_planners_scroll = QScrollArea()
+        self.saved_planners_scroll.setWidgetResizable(True)
+        self.saved_planners_scroll.setFrameShape(QFrame.NoFrame)
+        self.saved_planners_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.saved_planners_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.saved_planners_scroll.setFixedHeight(132)
+        self.saved_planners_host = QWidget()
+        self.saved_planners_layout = QHBoxLayout(self.saved_planners_host)
+        self.saved_planners_layout.setContentsMargins(2, 2, 2, 2)
+        self.saved_planners_layout.setSpacing(8)
+        self.saved_planners_scroll.setWidget(self.saved_planners_host)
+        right_results.addWidget(self.saved_planners_scroll)
         self.breeding_plan_view = PedigreeGraphicsView()
         self.breeding_plan_scene = QGraphicsScene(self)
         self.breeding_plan_view.setScene(self.breeding_plan_scene)
@@ -1853,16 +1860,83 @@ class MainWindow(QMainWindow):
         temporary.replace(self._planner_store_path)
 
     def _refresh_saved_planner_combo(self, selected=None):
-        if not hasattr(self, "planner_saved_combo"):
+        if not hasattr(self, "saved_planners_layout"):
             return
-        self.planner_saved_combo.blockSignals(True)
-        self.planner_saved_combo.clear()
-        self.planner_saved_combo.addItems(sorted(self._saved_planners, key=str.casefold))
         if selected:
-            index = self.planner_saved_combo.findText(selected)
-            if index >= 0:
-                self.planner_saved_combo.setCurrentIndex(index)
-        self.planner_saved_combo.blockSignals(False)
+            self._selected_saved_planner_name = selected
+        while self.saved_planners_layout.count():
+            item = self.saved_planners_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._saved_planner_thumb_labels = {}
+        if not self._saved_planners:
+            empty = QLabel("No saved planners yet")
+            empty.setObjectName("Muted")
+            self.saved_planners_layout.addWidget(empty)
+            self.saved_planners_layout.addStretch(1)
+            return
+        for name, snapshot in sorted(self._saved_planners.items(), key=lambda pair: pair[0].casefold()):
+            card = QFrame()
+            card.setObjectName("LibraryHero")
+            card.setFixedWidth(166)
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(7, 6, 7, 6)
+            card_layout.setSpacing(4)
+            thumb = QLabel("Loading target…")
+            thumb.setAlignment(Qt.AlignCenter)
+            thumb.setFixedSize(148, 62)
+            thumb.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:5px;color:#8995A6;")
+            card_layout.addWidget(thumb, 0, Qt.AlignHCenter)
+            title = QLabel(name)
+            title.setToolTip(name)
+            title.setWordWrap(False)
+            title.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            title.setStyleSheet("font-weight:600;color:#E7EAF0;")
+            card_layout.addWidget(title)
+            open_button = QPushButton("Open planner")
+            open_button.setFixedHeight(26)
+            open_button.clicked.connect(lambda checked=False, planner_name=name: self.load_breeding_planner(planner_name))
+            card_layout.addWidget(open_button)
+            card.setStyleSheet("QFrame#LibraryHero { background:#171E28;border:1px solid #303B49;border-radius:7px; }")
+            self.saved_planners_layout.addWidget(card)
+            self._saved_planner_thumb_labels[name] = thumb
+            species = snapshot.get("species", "")
+            creatures = self._breeding_species.get(species, [])
+            if creatures:
+                base = creatures[0]
+                colors = dict(base.get("colors") or {})
+                options = {}
+                for creature in creatures:
+                    for region, color in (creature.get("colors") or {}).items():
+                        if isinstance(color, dict) and color.get("ark_color_id") is not None:
+                            options.setdefault(int(color["ark_color_id"]), color)
+                for region, color_id in snapshot.get("targets", {}).items():
+                    color = options.get(int(color_id))
+                    if color:
+                        colors[str(region)] = color
+                worker = PortraitWorker(-len(self._saved_planner_thumb_workers)-1,
+                    base.get("species_tag", ""), species, base.get("species_path", ""), colors, self)
+                worker.completed.connect(
+                    lambda _cid, image_bytes, message, planner_name=name:
+                        self._apply_saved_planner_thumbnail(planner_name, image_bytes, message)
+                )
+                self._saved_planner_thumb_workers.append(worker)
+                worker.finished.connect(lambda w=worker: self._saved_planner_thumb_workers.remove(w)
+                                        if w in self._saved_planner_thumb_workers else None)
+                worker.start()
+        self.saved_planners_layout.addStretch(1)
+
+    def _apply_saved_planner_thumbnail(self, name, image_bytes, message):
+        label = self._saved_planner_thumb_labels.get(name)
+        if label is None:
+            return
+        pixmap = QPixmap()
+        if image_bytes and pixmap.loadFromData(image_bytes, "PNG"):
+            label.setPixmap(pixmap.scaled(label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            label.setText("")
+        else:
+            label.setText(message or "Target artwork unavailable")
 
     def _current_planner_snapshot(self):
         if not getattr(self, "_breeding_plan", None):
