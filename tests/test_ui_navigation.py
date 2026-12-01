@@ -6,7 +6,7 @@ APP = Path(__file__).resolve().parents[1] / "src" / "better_breeding" / "app.py"
 
 def test_recent_exports_are_limited_to_fifteen():
     source = APP.read_text(encoding="utf-8")
-    assert 'self.db.list(self.search.text() if hasattr(self, "search") else "")[:15]' in source
+    assert 'self.db.list(self.search.text() if hasattr(self, "search") else "", limit=15)' in source
     assert 'lv.addWidget(QLabel("LAST 15 EXPORTS"))' in source
 
 
