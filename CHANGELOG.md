@@ -1,3 +1,9 @@
+## 0.1.38
+- Fixed saved planner target thumbnails by initializing and retaining their portrait workers, then refreshing previews after the Library cache is ready.
+- Aligned Quick Color numbered region squares in a compact horizontal row.
+- Reworked Quick Color suggestions to search multi-generation breeding routes using the full species Library, not only direct two-creature pairings; route ranking runs in a background worker and supports up to four generations.
+- Quick Color cards now show route probability, generation count, mating count and the Library founders used.
+
 ## 0.1.37
 - Added a persistent parsed Color Breeding cache in the local app data folder. The cache is reused across tab switches and application restarts, and is rebuilt automatically when the creature library changes.
 - Reworked Quick Color Any Region filters into progressive square swatches: one empty square is shown first, and selecting a color reveals the next optional square, up to six.
