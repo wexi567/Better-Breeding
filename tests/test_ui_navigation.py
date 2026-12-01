@@ -503,3 +503,13 @@ def test_color_breeding_picker_uses_only_colors_present_in_species_library():
     assert "options = {}" in picker_setup
     assert 'creature["colors"].get(str(region), creature["colors"].get(region))' in picker_setup
     assert "get_ark_color_palette()" not in picker_setup
+
+
+def test_recent_export_portrait_worker_has_dedicated_result_handler():
+    source = APP.read_text(encoding="utf-8")
+    assert "worker.completed.connect(self.apply_portrait_result)" in source
+    assert "def apply_portrait_result(self, creature_id, image_bytes, message):" in source
+    handler = source[source.index("def apply_portrait_result"):source.index("def open_library_details")]
+    assert "creature_id != self._portrait_request_id" in handler
+    assert "self.portrait.setPixmap(pixmap)" in handler
+    assert 'self.portrait.setText(message or "Species portrait unavailable")' in handler
