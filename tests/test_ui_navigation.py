@@ -123,7 +123,7 @@ def test_breeding_planner_is_visual_and_selectable():
     assert 'self.breeding_plan_scene.selectionChanged.connect(self.show_breeding_plan_step)' in source
     assert 'plan_color_breeding(' in source and 'allow_sexless=allow_sexless' in source
     assert 'self.setFlag(QGraphicsRectItem.ItemIsSelectable, True)' in source
-    assert 'QGraphicsPixmapItem(card)' in source
+    assert 'QGraphicsPixmapItem(QPixmap(), card)' in source
 
 
 def test_color_breeding_planner_supports_drag_zoom_and_pedigree_arrows():
@@ -132,7 +132,7 @@ def test_color_breeding_planner_supports_drag_zoom_and_pedigree_arrows():
     assert 'QGraphicsView.ScrollHandDrag' in source
     assert 'def wheelEvent(self, event):' in source
     assert 'class PlannerEdgeItem(QGraphicsLineItem):' in source
-    assert 'QGraphicsPolygonItem(self)' in source
+    assert 'QGraphicsPolygonItem(QPolygonF(), self)' in source
     assert 'parent["node_id"]' in source
     assert 'PlannerEdgeItem(parent_item, child_item, probability)' in source
 
