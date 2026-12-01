@@ -1317,7 +1317,7 @@ class MainWindow(QMainWindow):
         self._breeding_refresh_pending = False
         self._breeding_load_token = getattr(self, "_breeding_load_token", 0) + 1
         token = self._breeding_load_token
-        self._breeding_previous_species = self._breeding_current_species or self.breeding_species_title.text()
+        self._breeding_previous_species = getattr(self, "_breeding_current_species", "") or self.breeding_species_title.text()
         self._breeding_query = self.breeding_search.text().strip().casefold()
         self._breeding_species = {}
         self.breeding_species_list.clear()
