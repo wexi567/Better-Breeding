@@ -61,3 +61,13 @@ def test_existing_database_is_migrated_and_real_tamed_names_are_preserved(tmp_pa
     assert len(rows["old-id"]["display_name"].split()) == 2
     assert rows["tamed-id"]["display_name"] is None
     assert rows["tamed-id"]["name"] == "Big Boy"
+
+
+
+def test_list_limit_is_applied_without_changing_unlimited_library_reads(tmp_path):
+    db = CreatureDatabase(tmp_path / "limited.db")
+    for index in range(12):
+        db.upsert(FakeCreature(f"DinoExport_{index}", f"id-{index}", f"raw-{index}"))
+    assert len(db.list(limit=4)) == 4
+    assert len(db.list()) == 12
+    assert len(db.list(query="Rex", limit=3)) == 3

@@ -1867,7 +1867,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Auto-import active" if auto.isChecked() else "Auto-import disabled")
 
     def refresh(self, select_id=None):
-        rows = self.db.list(self.search.text() if hasattr(self, "search") else "")[:15]
+        rows = self.db.list(self.search.text() if hasattr(self, "search") else "", limit=15)
         self.table.setRowCount(len(rows))
         self.count_label.setText(f"{len(rows)} latest exports")
         for r, row in enumerate(rows):

@@ -252,3 +252,9 @@ def test_heavy_breeding_and_library_loading_is_lazy_on_tab_activation():
     assert 'if not self._quick_color_data_loaded:' in source
     assert 'self._library_data_dirty = True' in source
     assert 'if self.main_tabs.currentWidget() is self.library_page:' in source
+
+
+
+def test_recent_export_refresh_uses_database_limit():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.db.list(self.search.text() if hasattr(self, "search") else "", limit=15)' in source

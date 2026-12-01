@@ -123,15 +123,25 @@ class CreatureDatabase:
                 display_name=COALESCE(creatures.display_name,excluded.display_name)""", values)
             row = con.execute("SELECT id FROM creatures WHERE identity=?", (identity,)).fetchone()
             return int(row["id"]), True
-    def list(self, query=""):
+    def list(self, query="", limit=None):
+        """Return creatures newest-first; apply an optional SQL-side limit."""
         with self.connect() as con:
             if query:
                 q = f"%{query}%"
-                rows = con.execute("""SELECT * FROM creatures
+                sql = """SELECT * FROM creatures
                     WHERE species LIKE ? OR name LIKE ? OR display_name LIKE ? OR identity LIKE ?
-                    ORDER BY imported_at DESC""", (q, q, q, q)).fetchall()
+                    ORDER BY imported_at DESC"""
+                params = (q, q, q, q)
             else:
-                rows = con.execute("SELECT * FROM creatures ORDER BY imported_at DESC").fetchall()
+                sql = "SELECT * FROM creatures ORDER BY imported_at DESC"
+                params = ()
+            if limit is not None:
+                limit = max(0, int(limit))
+                if limit == 0:
+                    return []
+                sql += " LIMIT ?"
+                params += (limit,)
+            rows = con.execute(sql, params).fetchall()
             return [dict(row) for row in rows]
     def get(self, creature_id):
         with self.connect() as con:
