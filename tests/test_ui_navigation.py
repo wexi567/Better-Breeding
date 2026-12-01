@@ -435,5 +435,6 @@ def test_theme_switch_recolors_local_panels_and_saved_planner_portraits():
     theme = source[source.index("def apply_color_theme"):source.index("def save_settings")]
     assert "previous_theme = getattr(self, \"_theme_colors\", {})" in theme
     assert "for widget in self.findChildren(QWidget):" in theme
+    assert '"#26364A": colors[3]' in theme
     assert "def themed_style(self, stylesheet):" in theme
     assert "self.themed_style(" in source[source.index("def _refresh_saved_planner_combo"):source.index("def _apply_saved_planner_thumbnail")]
