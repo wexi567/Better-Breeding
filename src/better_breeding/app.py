@@ -457,11 +457,46 @@ class MainWindow(QMainWindow):
             "Arctic": ("#111820","#0A1118","#1B2935","#2B4B60","#67BCEB","#328EBB","#1D2D3A","#38566A"),
         }
         colors = palettes.get(name, palettes["Midnight Blue"])
+        self._theme_colors = {
+            "window": colors[1], "base": colors[0], "panel": colors[2],
+            "selection": colors[3], "accent": colors[4], "primary": colors[5],
+            "card": colors[6], "border": colors[7],
+        }
         stylesheet = DARK
         for old, new in zip(("#111318","#0D0F13","#181C24","#263D56","#398DE5","#2878D0","#171E28","#293544"), colors):
             stylesheet = stylesheet.replace(old, new)
         QApplication.instance().setStyleSheet(stylesheet)
+        replacements = {
+            "#10151D": colors[1], "#10141B": colors[1], "#111720": colors[0],
+            "#171E28": colors[6], "#181C24": colors[2], "#293544": colors[7],
+            "#303B49": colors[7], "#303846": colors[7], "#29313D": colors[7],
+            "#303844": colors[7], "#465061": colors[7],
+        }
+        for widget in self.findChildren(QWidget):
+            local = widget.styleSheet()
+            updated = local
+            for old, new in replacements.items():
+                updated = updated.replace(old, new)
+            if updated != local:
+                widget.setStyleSheet(updated)
         self.settings["theme"] = name
+
+    def themed_style(self, stylesheet):
+        colors = getattr(self, "_theme_colors", {})
+        replacements = {
+            "#10151D": colors.get("window", "#0D0F13"),
+            "#10141B": colors.get("window", "#0D0F13"),
+            "#111720": colors.get("base", "#111318"),
+            "#171E28": colors.get("card", "#171E28"),
+            "#181C24": colors.get("panel", "#181C24"),
+            "#293544": colors.get("border", "#293544"),
+            "#303B49": colors.get("border", "#293544"),
+            "#303846": colors.get("border", "#293544"),
+            "#29313D": colors.get("border", "#293544"),
+        }
+        for old, new in replacements.items():
+            stylesheet = stylesheet.replace(old, new)
+        return stylesheet
 
     def save_settings(self):
         APP_DIR.mkdir(parents=True, exist_ok=True)
@@ -753,6 +788,20 @@ class MainWindow(QMainWindow):
         self.library_meta = QLabel("Imported: —")
         self.library_meta.setObjectName("Muted")
         footer.addWidget(self.library_meta, 1)
+        self.library_delete_button = QPushButton("×")
+        self.library_delete_button.setFixedSize(30, 30)
+        self.library_delete_button.setToolTip("Remove selected creature from Library")
+        self.library_delete_button.setStyleSheet(
+            "QPushButton { background:#7B2630;color:white;border:1px solid #B94450;"
+            "border-radius:5px;font-weight:800;padding:0; }"
+            "QPushButton:hover { background:#A83240; }"
+        )
+        self.library_delete_button.setEnabled(False)
+        self.library_delete_button.clicked.connect(
+            lambda: self.delete_creature(self._library_selected_id)
+            if self._library_selected_id is not None else None
+        )
+        footer.addWidget(self.library_delete_button)
         self.library_open_button = QPushButton("Full export")
         self.library_open_button.setObjectName("LibraryAction")
         self.library_open_button.setEnabled(False)
@@ -838,7 +887,6 @@ class MainWindow(QMainWindow):
         right_results = QVBoxLayout()
         right_results.setSpacing(7)
         planner_controls = QHBoxLayout()
-        planner_controls.addWidget(QLabel("SAVED PLANNERS"))
         planner_controls.addStretch()
         save_planner = QPushButton("Save planner")
         rename_planner = QPushButton("Rename selected")
@@ -852,7 +900,7 @@ class MainWindow(QMainWindow):
         self.saved_planners_scroll.setFrameShape(QFrame.NoFrame)
         self.saved_planners_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.saved_planners_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.saved_planners_scroll.setFixedHeight(132)
+        self.saved_planners_scroll.setFixedHeight(166)
         self.saved_planners_host = QWidget()
         self.saved_planners_layout = QHBoxLayout(self.saved_planners_host)
         self.saved_planners_layout.setContentsMargins(2, 2, 2, 2)
@@ -968,6 +1016,7 @@ class MainWindow(QMainWindow):
         self._quick_color_rank_token = 0
         self._quick_color_portrait_request_id = 0
         self._quick_color_card_labels = {}
+        self._quick_color_card_widgets = {}
         self._quick_color_portrait_cache = {}
         self._quick_color_render_keys = {}
         self.quick_color_page = page
@@ -1002,6 +1051,13 @@ class MainWindow(QMainWindow):
         species = self.quick_color_species_combo.currentText()
         creatures = self._breeding_species.get(species, [])
         self._quick_color_species = species
+        self._quick_color_card_widgets = {}
+        self._quick_color_card_labels = {}
+        while self.quick_color_grid.count():
+            item = self.quick_color_grid.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
         self._quick_color_portrait_request_id += 1
         if not creatures:
             self._quick_color_variants = []
@@ -1053,6 +1109,7 @@ class MainWindow(QMainWindow):
         if token != getattr(self, "_quick_color_rank_token", None):
             return
         self._quick_color_variants = variants
+        self._render_quick_color_variants(variants[:48])
         self.apply_quick_color_filters()
 
     def _update_quick_color_region_button(self, region):
@@ -1229,12 +1286,26 @@ class MainWindow(QMainWindow):
     def apply_quick_color_filters(self, *_):
         variants = getattr(self, "_quick_color_variants", [])
         targets = getattr(self, "_quick_color_targets", {})
-        any_targets = [v for v in getattr(self, "_quick_color_any_region_targets", [None]*6) if v is not None]
-        filtered = [variant for variant in variants
-                    if all(variant.get("combo", {}).get(region) == color_id for region, color_id in targets.items())
-                    and all(any(color_id == target for color_id in variant.get("combo", {}).values())
-                            for target in any_targets)]
-        self._render_quick_color_variants(filtered)
+        any_targets = [v for v in getattr(self, "_quick_color_any_region_targets", []) if v is not None]
+        filtered = [
+            variant for variant in variants
+            if all(variant.get("combo", {}).get(region) == color_id
+                   for region, color_id in targets.items())
+            and all(any(color_id == target for color_id in variant.get("combo", {}).values())
+                    for target in any_targets)
+        ]
+        visible_keys = {tuple(sorted(variant["combo"].items())) for variant in filtered[:48]}
+        for key, card in getattr(self, "_quick_color_card_widgets", {}).items():
+            card.setVisible(key in visible_keys)
+        if not variants:
+            self.quick_color_summary.setText("No color combinations have been calculated yet.")
+        elif not filtered:
+            self.quick_color_summary.setText("No variants match the selected color filters.")
+        else:
+            self.quick_color_summary.setText(
+                f"{len(filtered)} matching offspring variants · showing {min(48, len(filtered))} · "
+                "most solid combinations first"
+            )
 
     def _render_quick_color_variants(self, variants):
         self._quick_color_portrait_request_id += 1
@@ -1258,10 +1329,10 @@ class MainWindow(QMainWindow):
         for index, variant in enumerate(shown):
             card = QFrame()
             card.setObjectName("LibraryHero")
-            card.setStyleSheet(
+            card.setStyleSheet(self.themed_style(
                 "QFrame#LibraryHero { background:#171E28; border:1px solid #303B49; border-radius:9px; }"
                 "QLabel { background:transparent; border:0; }"
-            )
+            ))
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(10, 10, 10, 10)
             card_layout.setSpacing(6)
@@ -1271,7 +1342,9 @@ class MainWindow(QMainWindow):
             portrait = QLabel("Rendering offspring variant…")
             portrait.setAlignment(Qt.AlignCenter)
             portrait.setFixedSize(220, 150)
-            portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:6px;color:#8995A6;")
+            portrait.setStyleSheet(self.themed_style(
+                "background:#10151D;border:1px solid #303B49;border-radius:6px;color:#8995A6;"
+            ))
             card_layout.addWidget(portrait, 0, Qt.AlignHCenter)
             solid = QLabel(
                 f"Solid color: {variant['dominant_count']}/{variant['region_count']} regions · "
@@ -1316,6 +1389,7 @@ class MainWindow(QMainWindow):
             card_layout.addWidget(choose)
             self.quick_color_grid.addWidget(card, index // 3, index % 3)
             self._quick_color_card_labels[index] = portrait
+            self._quick_color_card_widgets[tuple(sorted(variant["combo"].items()))] = card
 
         self._quick_color_render_keys = {
             index: tuple(sorted(variant["combo"].items())) for index, variant in enumerate(shown)
@@ -1948,14 +2022,16 @@ class MainWindow(QMainWindow):
         for name, snapshot in sorted(self._saved_planners.items(), key=lambda pair: pair[0].casefold()):
             card = QFrame()
             card.setObjectName("LibraryHero")
-            card.setFixedWidth(166)
+            card.setFixedWidth(240)
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(7, 6, 7, 6)
             card_layout.setSpacing(4)
             thumb = QLabel("Loading target…")
             thumb.setAlignment(Qt.AlignCenter)
-            thumb.setFixedSize(148, 62)
-            thumb.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:5px;color:#8995A6;")
+            thumb.setFixedSize(222, 93)
+            thumb.setStyleSheet(self.themed_style(
+                "background:#10151D;border:1px solid #303B49;border-radius:5px;color:#8995A6;"
+            ))
             card_layout.addWidget(thumb, 0, Qt.AlignHCenter)
             title = QLabel(name)
             title.setToolTip(name)
@@ -1967,7 +2043,9 @@ class MainWindow(QMainWindow):
             open_button.setFixedHeight(26)
             open_button.clicked.connect(lambda checked=False, planner_name=name: self.load_breeding_planner(planner_name))
             card_layout.addWidget(open_button)
-            card.setStyleSheet("QFrame#LibraryHero { background:#171E28;border:1px solid #303B49;border-radius:7px; }")
+            card.setStyleSheet(self.themed_style(
+                "QFrame#LibraryHero { background:#171E28;border:1px solid #303B49;border-radius:7px; }"
+            ))
             self.saved_planners_layout.addWidget(card)
             self._saved_planner_thumb_labels[name] = thumb
             species = snapshot.get("species", "")
@@ -2335,12 +2413,8 @@ class MainWindow(QMainWindow):
             creature_label.setWordWrap(True)
             creature_label.setStyleSheet("background:transparent;border:0;color:#C8D0DC;")
             row_layout.addWidget(creature_label, 1)
-            delete_button = QPushButton("×")
-            delete_button.setFixedSize(26, 26)
-            delete_button.setToolTip("Remove creature from Library")
-            delete_button.setStyleSheet("QPushButton { background:#7B2630;color:white;border:1px solid #B94450;border-radius:5px;font-weight:800;padding:0; } QPushButton:hover { background:#A83240; }")
-            delete_button.clicked.connect(lambda checked=False, cid=row["id"]: self.delete_creature(cid))
-            row_layout.addWidget(delete_button)
+            # Deletion is available in the selected-creature detail footer,
+            # keeping the collection list and its scrollbar visually clean.
             item.setSizeHint(row_widget.sizeHint())
             self.library_list.setItemWidget(item, row_widget)
             if row["id"] == previous_id:
@@ -2363,6 +2437,7 @@ class MainWindow(QMainWindow):
             self.library_points_table.setRowCount(0)
             self.populate_library_color_swatches({})
             self.library_open_button.setEnabled(False)
+            self.library_delete_button.setEnabled(False)
 
     def delete_creature(self, creature_id):
         row = self.db.get(creature_id)
@@ -2400,6 +2475,7 @@ class MainWindow(QMainWindow):
         self.library_identity_chip.setText(f"ID {data['identity']}")
         self.library_meta.setText(f"Imported: {data['imported_at'][:10]}")
         self.library_open_button.setEnabled(True)
+        self.library_delete_button.setEnabled(True)
         payload = self._library_payload_cache.get(creature_id)
         if payload is None:
             payload = json.loads(data["payload_json"])
