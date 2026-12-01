@@ -466,6 +466,11 @@ class MainWindow(QMainWindow):
         stylesheet = DARK
         for old, new in zip(("#111318","#0D0F13","#181C24","#263D56","#398DE5","#2878D0","#171E28","#293544"), colors):
             stylesheet = stylesheet.replace(old, new)
+        for old, new in {
+            "#26364A": colors[3], "#171B22": colors[6], "#1D232D": colors[2],
+            "#2A313D": colors[7], "#202936": colors[7],
+        }.items():
+            stylesheet = stylesheet.replace(old, new)
         QApplication.instance().setStyleSheet(stylesheet)
         replacements = {
             "#10151D": colors[1], "#10141B": colors[1], "#111720": colors[0],
