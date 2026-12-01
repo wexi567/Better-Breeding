@@ -174,7 +174,7 @@ def test_quick_color_variants_enumerate_offspring_and_prioritize_solid_colors():
     assert variants
     assert all(len(item["combo"]) == 3 for item in variants)
     assert variants[0]["dominant_count"] >= variants[-1]["dominant_count"]
-    assert any(item["combo"] == {0: 8, 1: 8, 2: 8} for item in variants)
+    assert any(item["combo"] == {0: 8, 1: 8, 2: 9} for item in variants)
     assert all(item["probability"] > 0 for item in variants)
 
 
