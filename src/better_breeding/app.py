@@ -1357,7 +1357,7 @@ class MainWindow(QMainWindow):
         self.breeding_species_list.blockSignals(True)
         self.breeding_species_list.clear()
         for species, creatures in groups.items():
-            item = QListWidgetItem(f"{species}\\n{len(creatures)} creatures")
+            item = QListWidgetItem(f"{species}\n{len(creatures)} creatures")
             item.setData(Qt.UserRole, species)
             self.breeding_species_list.addItem(item)
         row = next((i for i in range(self.breeding_species_list.count())
