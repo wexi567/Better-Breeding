@@ -324,3 +324,28 @@ def test_settings_include_persisted_color_themes():
     source = APP.read_text(encoding="utf-8")
     assert '"Emerald"' in source and '"Amethyst"' in source and '"Arctic"' in source
     assert 'self.apply_color_theme(theme.currentText())' in source
+
+
+
+def test_color_breeding_streams_each_creature_into_species_list():
+    source = APP.read_text(encoding="utf-8")
+    worker = source[source.index("class BreedingLibraryWorker"):source.index("class MainWindow")]
+    refresh = source[source.index("def refresh_color_breeding"):source.index("def show_color_breeding_species")]
+    assert "creature_loaded = Signal(dict)" in worker
+    assert "self.creature_loaded.emit(creature)" in worker
+    assert "worker.creature_loaded.connect" in refresh
+    assert "def _append_breeding_creature(self, token, creature):" in refresh
+    assert "self.breeding_species_list.setEnabled(False)" not in refresh
+    assert 'item = QListWidgetItem(f"{species}\\n1 creature")' in refresh
+
+
+def test_color_breeding_species_counts_use_real_line_break_and_planner_sex_is_compact():
+    source = APP.read_text(encoding="utf-8")
+    refresh = source[source.index("def refresh_color_breeding"):source.index("def show_color_breeding_species")]
+    planner = source[source.index("def render_breeding_plan"):source.index("def _read_saved_planners")]
+    assert 'QListWidgetItem(f"{species}\\\\n{len(creatures)} creatures")' not in refresh
+    assert 'QListWidgetItem(f"{species}\\n{len(creatures)} creatures")' in refresh
+    assert 'else "—"' in planner
+    assert 'else "SEX —"' not in planner
+    assert "self._breeding_refresh_pending = True" in refresh
+    assert "QTimer.singleShot(0, self.refresh_color_breeding)" in refresh
