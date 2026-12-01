@@ -1210,7 +1210,7 @@ class MainWindow(QMainWindow):
             return
         popup = ColorPickerPopup(self, Qt.Popup | Qt.FramelessWindowHint)
         popup.setObjectName("Panel")
-        popup.setFixedWidth(5 * 58 + 6 * 5 + 16)
+        popup.setFixedWidth(5 * 44 + 6 * 5 + 16)
         outer = QVBoxLayout(popup)
         outer.setContentsMargins(8, 8, 8, 8)
         outer.setSpacing(6)
@@ -1246,7 +1246,7 @@ class MainWindow(QMainWindow):
             tile.clicked.connect(lambda checked=False, value=color_id: pick(value))
             grid.addWidget(tile, index // 5, index % 5)
         rows = (len(options) + 4) // 5
-        content_height = rows * 42 + max(0, rows - 1) * 5 + 4
+        content_height = rows * 44 + max(0, rows - 1) * 5 + 4
         screen = popup.screen().availableGeometry()
         max_scroll_height = max(80, min(360, int(screen.height() * 0.55)))
         scroll = QScrollArea()
@@ -1286,7 +1286,10 @@ class MainWindow(QMainWindow):
             if target is not None:
                 color = next((opts[target] for opts in self._quick_color_color_options.values() if target in opts), {})
                 hex_color = color.get("hex", "#343B46")
-                button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:#FFFFFF; border:2px solid #398DE5; border-radius:5px; font-weight:700; }}")
+                qcolor = QColor(hex_color)
+                luminance = (0.299*qcolor.red() + 0.587*qcolor.green() + 0.114*qcolor.blue()) / 255
+                foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
+                button.setStyleSheet(f"QPushButton {{ background:{hex_color}; color:{foreground}; border:2px solid #398DE5; border-radius:5px; font-weight:700; }} QPushButton:hover {{ border:3px solid #80C0FF; }}")
             else:
                 button.setStyleSheet("QPushButton { border:1px dashed #657080; border-radius:5px; font-size:16pt; }")
             button.clicked.connect(lambda checked=False, s=slot: self.choose_quick_color_any_region(s))
@@ -1302,7 +1305,7 @@ class MainWindow(QMainWindow):
             return
         popup = ColorPickerPopup(self, Qt.Popup | Qt.FramelessWindowHint)
         popup.setObjectName("Panel")
-        popup.setFixedWidth(5 * 58 + 46)
+        popup.setFixedWidth(5 * 44 + 46)
         outer = QVBoxLayout(popup)
         clear = QPushButton("Remove this filter")
         outer.addWidget(clear)
@@ -1341,7 +1344,7 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setFixedHeight(min(((len(options)+4)//5)*47+4, 360))
+        scroll.setFixedHeight(min(((len(options)+4)//5)*49+4, 360))
         scroll.setWidget(host)
         outer.addWidget(scroll)
         popup.adjustSize()
