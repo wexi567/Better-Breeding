@@ -485,8 +485,8 @@ class MainWindow(QMainWindow):
         self.count_label = QLabel("0 creatures")
         self.count_label.setObjectName("Muted")
         lv.addWidget(self.count_label)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Species", "Name", "Level", "Sex"])
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["Species", "Name", "Level", "Sex", ""])
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setSelectionMode(QTableWidget.SingleSelection)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -2180,9 +2180,25 @@ class MainWindow(QMainWindow):
         for index, row in enumerate(rows):
             name = self.display_creature_name(row)
             level = row["level"] or "?"
-            item = QListWidgetItem(f"{row['species']}  ·  {name}\nLEVEL {level}  ·  {row['sex']}")
+            item = QListWidgetItem()
             item.setData(Qt.UserRole, row["id"])
             self.library_list.addItem(item)
+            row_widget = QWidget()
+            row_layout = QHBoxLayout(row_widget)
+            row_layout.setContentsMargins(8, 3, 5, 3)
+            row_layout.setSpacing(6)
+            creature_label = QLabel(f"{row['species']}  ·  {name}\\nLEVEL {level}  ·  {row['sex']}")
+            creature_label.setWordWrap(True)
+            creature_label.setStyleSheet("background:transparent;border:0;color:#C8D0DC;")
+            row_layout.addWidget(creature_label, 1)
+            delete_button = QPushButton("×")
+            delete_button.setFixedSize(26, 26)
+            delete_button.setToolTip("Remove creature from Library")
+            delete_button.setStyleSheet("QPushButton { background:#7B2630;color:white;border:1px solid #B94450;border-radius:5px;font-weight:800;padding:0; } QPushButton:hover { background:#A83240; }")
+            delete_button.clicked.connect(lambda checked=False, cid=row["id"]: self.delete_creature(cid))
+            row_layout.addWidget(delete_button)
+            item.setSizeHint(row_widget.sizeHint())
+            self.library_list.setItemWidget(item, row_widget)
             if row["id"] == previous_id:
                 selected_row = index
         if rows and selected_row < 0:
@@ -2203,6 +2219,28 @@ class MainWindow(QMainWindow):
             self.library_points_table.setRowCount(0)
             self.populate_library_color_swatches({})
             self.library_open_button.setEnabled(False)
+
+    def delete_creature(self, creature_id):
+        row = self.db.get(creature_id)
+        if not row:
+            return
+        label = f"{row.get('species') or 'Creature'} · {self.display_creature_name(row)}"
+        answer = QMessageBox.question(
+            self, "Remove creature", f"Remove '{label}' from your local Library?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if answer != QMessageBox.Yes:
+            return
+        if not self.db.delete(creature_id):
+            return
+        self._library_payload_cache.pop(creature_id, None)
+        self._breeding_data_loaded = False
+        self._library_data_dirty = True
+        self.refresh()
+        self.refresh_library()
+        if self.main_tabs.currentWidget() is self.color_breeding_page:
+            self.refresh_color_breeding()
+        self.status.setText("Creature removed from your local Library.")
 
     def show_library_selection(self, current, previous=None):
         if current is None:
@@ -2434,6 +2472,12 @@ class MainWindow(QMainWindow):
                 item = QTableWidgetItem(str(value))
                 item.setData(Qt.UserRole, row["id"])
                 self.table.setItem(r, c, item)
+            delete_button = QPushButton("×")
+            delete_button.setFixedSize(25, 25)
+            delete_button.setToolTip("Remove creature from Library")
+            delete_button.setStyleSheet("QPushButton { background:#7B2630;color:white;border:1px solid #B94450;border-radius:5px;font-weight:800;padding:0; } QPushButton:hover { background:#A83240; }")
+            delete_button.clicked.connect(lambda checked=False, cid=row["id"]: self.delete_creature(cid))
+            self.table.setCellWidget(r, 4, delete_button)
             if select_id and row["id"] == select_id:
                 self.table.selectRow(r)
         if not rows or (not select_id and not self.table.selectionModel().selectedRows()):
