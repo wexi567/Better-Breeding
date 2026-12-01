@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from better_breeding.breeding import (
     color_inheritance_probability, color_combination_probability,
-    rank_breeding_pairs, stat_inheritance_preview,
+    rank_breeding_pairs, rank_quick_color_pairs, stat_inheritance_preview,
 )
 
 
@@ -85,3 +85,29 @@ def test_planner_does_not_use_same_sex_parents():
         creature("Male", "M2", {0: {"ark_color_id": 79}}),
     ]
     assert plan_color_breeding(creatures, {0: 79}) is None
+
+
+def test_quick_color_ranking_sums_probability_of_unseen_combinations():
+    male = creature("Male", "M", {0: {"ark_color_id": 1}, 1: {"ark_color_id": 1}})
+    female = creature("Female", "F", {0: {"ark_color_id": 2}, 1: {"ark_color_id": 2}})
+    proposals = rank_quick_color_pairs([male, female], [0, 1])
+    assert len(proposals) == 1
+    assert abs(proposals[0]["new_probability"] - 0.5) < 1e-9
+    assert abs(proposals[0]["combo_probability"] - 0.25) < 1e-9
+    assert proposals[0]["combo"] in ({0: 1, 1: 2}, {0: 2, 1: 1})
+
+
+def test_quick_color_uniform_preference_selects_the_most_repeated_color():
+    male = creature("Male", "M", {i: {"ark_color_id": 1} for i in range(4)})
+    female = creature("Female", "F", {i: {"ark_color_id": 2} for i in range(4)})
+    proposals = rank_quick_color_pairs([male, female], [0, 1, 2, 3], prefer_uniform=True)
+    assert proposals
+    assert proposals[0]["uniformity"] == 3
+    assert proposals[0]["region_count"] == 4
+    assert sum(value == 1 for value in proposals[0]["combo"].values()) == 3 or sum(value == 2 for value in proposals[0]["combo"].values()) == 3
+
+
+def test_quick_color_ignores_pairs_that_cannot_produce_a_new_combination():
+    male = creature("Male", "M", {0: {"ark_color_id": 5}})
+    female = creature("Female", "F", {0: {"ark_color_id": 5}})
+    assert rank_quick_color_pairs([male, female], [0]) == []

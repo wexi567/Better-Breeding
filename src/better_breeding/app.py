@@ -4,14 +4,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal, QPropertyAnimation, QEasingCurve, QPointF
 from PySide6.QtGui import QPixmap, QFont, QColor, QPen, QBrush, QPolygonF, QPainter, QCursor
 from io import BytesIO
-from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem)
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QSplitter,QFrame,QTextEdit,QFileDialog,QMessageBox,QDialog,QFormLayout,QDialogButtonBox,QCheckBox,QHeaderView,QTabWidget,QGridLayout,QListWidget,QListWidgetItem,QProgressBar,QBoxLayout,QSizePolicy,QScrollArea,QComboBox,QGraphicsView,QGraphicsScene,QGraphicsRectItem,QGraphicsTextItem,QGraphicsLineItem,QGraphicsPolygonItem)
 from better_breeding import __version__
 from better_breeding.ark_export import parse_export, parse_color_regions, get_active_color_regions
 from better_breeding.database import CreatureDatabase, APP_DIR
 from better_breeding.watcher import ExportWatcher
 from better_breeding.species_images import ensure_species_images
 from better_breeding.portraits import render_portrait
-from better_breeding.breeding import rank_breeding_pairs, stat_inheritance_preview, plan_color_breeding
+from better_breeding.breeding import rank_breeding_pairs, rank_quick_color_pairs, stat_inheritance_preview, plan_color_breeding
 
 DARK = """
 QWidget { background:#111318; color:#E7EAF0; font-family:'Segoe UI'; font-size:10pt; }
@@ -144,6 +144,23 @@ class ImportDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+
+class ColorPickerPopup(QFrame):
+    pointer_left = Signal()
+    def hideEvent(self, event):
+        self.pointer_left.emit()
+        super().hideEvent(event)
+
+
+class ColorSwatchButton(QPushButton):
+    hovered = Signal(int)
+    def __init__(self, color_id, parent=None):
+        super().__init__(str(color_id), parent)
+        self.color_id = int(color_id)
+    def enterEvent(self, event):
+        self.hovered.emit(self.color_id)
+        super().enterEvent(event)
 
 
 class PortraitWorker(QThread):
@@ -341,6 +358,7 @@ class MainWindow(QMainWindow):
         self.main_tabs.addTab(recent_page, "Last 15 Exports")
         self.build_library_tab()
         self.build_color_breeding_tab()
+        self.build_quick_color_tab()
         outer.addWidget(self.main_tabs, 1)
         footer = QHBoxLayout()
         footer.addWidget(QLabel("Local-only database  •  Updates via Better Breeding Launcher"))
@@ -615,6 +633,151 @@ class MainWindow(QMainWindow):
         self.main_tabs.addTab(page, "Color Breeding")
         self.refresh_color_breeding()
 
+    def build_quick_color_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 14, 16, 14)
+        header = QHBoxLayout()
+        title = QLabel("QUICK COLOR")
+        title.setObjectName("Heading")
+        header.addWidget(title)
+        header.addSpacing(16)
+        self.quick_color_species_combo = QComboBox()
+        self.quick_color_species_combo.setMinimumWidth(220)
+        self.quick_color_species_combo.currentIndexChanged.connect(self.show_quick_color_species)
+        header.addWidget(self.quick_color_species_combo)
+        header.addStretch()
+        self.quick_color_uniform_check = QCheckBox("Prefer more regions with the same color")
+        self.quick_color_uniform_check.toggled.connect(self.calculate_quick_color)
+        header.addWidget(self.quick_color_uniform_check)
+        layout.addLayout(header)
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        self.quick_color_portrait = FitPixmapLabel("Select a species")
+        self.quick_color_portrait.setAlignment(Qt.AlignCenter)
+        self.quick_color_portrait.setMinimumSize(260, 260)
+        self.quick_color_portrait.setMaximumWidth(390)
+        self.quick_color_portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:8px;color:#8995A6;")
+        body.addWidget(self.quick_color_portrait, 2)
+        results = QVBoxLayout()
+        self.quick_color_summary = QLabel("Top five pairings for new color combinations")
+        self.quick_color_summary.setObjectName("Muted")
+        results.addWidget(self.quick_color_summary)
+        self.quick_color_table = QTableWidget(0, 5)
+        self.quick_color_table.setHorizontalHeaderLabels(["Male", "Female", "Suggested combo", "Combo chance", "Any new combo"])
+        self.quick_color_table.verticalHeader().setVisible(False)
+        self.quick_color_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.quick_color_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.quick_color_table.setSelectionMode(QTableWidget.SingleSelection)
+        self.quick_color_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.quick_color_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        for col in (2, 3, 4):
+            self.quick_color_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self.quick_color_table.itemSelectionChanged.connect(self.show_quick_color_selection)
+        results.addWidget(self.quick_color_table, 1)
+        body.addLayout(results, 5)
+        layout.addLayout(body, 1)
+        self._quick_color_pairs = []
+        self._quick_color_workers = []
+        self._quick_color_portrait_request_id = 0
+        self.main_tabs.addTab(page, "Quick Color")
+        self.refresh_quick_color_species()
+
+    def refresh_quick_color_species(self):
+        if not hasattr(self, "quick_color_species_combo"):
+            return
+        species_names = list(getattr(self, "_breeding_species", {}).keys())
+        previous = self.quick_color_species_combo.currentText()
+        self.quick_color_species_combo.blockSignals(True)
+        self.quick_color_species_combo.clear()
+        self.quick_color_species_combo.addItems(species_names)
+        if previous in species_names:
+            self.quick_color_species_combo.setCurrentText(previous)
+        self.quick_color_species_combo.blockSignals(False)
+        if species_names:
+            self.show_quick_color_species(self.quick_color_species_combo.currentIndex())
+        else:
+            self._quick_color_pairs = []
+            self.quick_color_table.setRowCount(0)
+            self.quick_color_portrait.clear()
+            self.quick_color_portrait.setText("Your library is empty")
+            self.quick_color_summary.setText("No species in your Library")
+
+    def show_quick_color_species(self, index):
+        if index < 0 or not hasattr(self, "quick_color_species_combo"):
+            return
+        species = self.quick_color_species_combo.currentText()
+        creatures = self._breeding_species.get(species, [])
+        if not creatures:
+            return
+        first = creatures[0]
+        active = get_active_color_regions(first.get("species_path", ""), first.get("species_tag", ""), species)
+        self._quick_color_regions = list(range(6)) if active is None else list(active)
+        self._quick_color_species = species
+        self._quick_color_species_tag = first.get("species_tag", "")
+        self._quick_color_species_path = first.get("species_path", "")
+        self._quick_color_options = {}
+        for creature in creatures:
+            for region in self._quick_color_regions:
+                color = creature["colors"].get(str(region), creature["colors"].get(region)) or {}
+                color_id = color.get("ark_color_id")
+                if color_id is not None:
+                    self._quick_color_options.setdefault(region, {}).setdefault(int(color_id), color)
+        self.calculate_quick_color()
+
+    def calculate_quick_color(self, *_):
+        species = getattr(self, "_quick_color_species", None)
+        creatures = self._breeding_species.get(species, []) if species else []
+        prefer_uniform = self.quick_color_uniform_check.isChecked()
+        self._quick_color_pairs = rank_quick_color_pairs(creatures, self._quick_color_regions, prefer_uniform, 5) if creatures else []
+        self.quick_color_table.setRowCount(len(self._quick_color_pairs))
+        for row, proposal in enumerate(self._quick_color_pairs):
+            combo = " · ".join(f"R{region}: {color_id}" for region, color_id in proposal["combo"].items())
+            uniform = f" · {proposal['uniformity']}/{proposal['region_count']} same" if prefer_uniform else ""
+            values = [proposal["male"]["name"], proposal["female"]["name"], combo + uniform,
+                      f"{proposal['combo_probability']:.1%}", f"{proposal['new_probability']:.1%}"]
+            for col, value in enumerate(values):
+                self.quick_color_table.setItem(row, col, QTableWidgetItem(value))
+        if self._quick_color_pairs:
+            mode = "uniform-color priority" if prefer_uniform else "highest chance of a new combination"
+            self.quick_color_summary.setText(f"Top {len(self._quick_color_pairs)} pairings · {mode}")
+            self.quick_color_table.selectRow(0)
+        else:
+            self.quick_color_summary.setText("No new color combinations found for this Library")
+            self.quick_color_portrait.clear()
+            self.quick_color_portrait.setText("No new combinations")
+
+    def show_quick_color_selection(self):
+        row = self.quick_color_table.currentRow()
+        if row < 0 or row >= len(self._quick_color_pairs):
+            return
+        proposal = self._quick_color_pairs[row]
+        colors = {region: self._quick_color_options.get(region, {}).get(color_id, {"ark_color_id": color_id})
+                  for region, color_id in proposal["combo"].items()}
+        self._request_quick_color_portrait(colors)
+
+    def _request_quick_color_portrait(self, colors):
+        self._quick_color_portrait_request_id += 1
+        request_id = self._quick_color_portrait_request_id
+        worker = PortraitWorker(request_id, self._quick_color_species_tag, self._quick_color_species,
+                                self._quick_color_species_path, colors, self)
+        self._quick_color_workers.append(worker)
+        worker.completed.connect(self.apply_quick_color_portrait_result)
+        worker.finished.connect(lambda w=worker: self._quick_color_workers.remove(w) if w in self._quick_color_workers else None)
+        worker.start()
+
+    def apply_quick_color_portrait_result(self, request_id, image_bytes, message):
+        if request_id != self._quick_color_portrait_request_id:
+            return
+        if image_bytes:
+            pixmap = QPixmap()
+            if pixmap.loadFromData(image_bytes, "PNG"):
+                self.quick_color_portrait.setPixmap(pixmap)
+                self.quick_color_portrait.setText("")
+                return
+        self.quick_color_portrait.setPixmap(QPixmap())
+        self.quick_color_portrait.setText(message or "Creature artwork unavailable")
+
     def display_creature_name(self, row):
         original = row.get("name")
         if self.db._is_export_filename(original):
@@ -686,6 +849,8 @@ class MainWindow(QMainWindow):
             self.breeding_stats_table.setRowCount(0)
             self.breeding_portrait.clear()
             self.breeding_portrait.setText("Your library is empty")
+        if hasattr(self, "quick_color_species_combo"):
+            self.refresh_quick_color_species()
 
     def show_color_breeding_species(self, current, previous=None):
         if current is None:
@@ -694,6 +859,7 @@ class MainWindow(QMainWindow):
         creatures = self._breeding_species.get(species, [])
         self._breeding_current_species = species
         self._breeding_targets = {}
+        self._breeding_preview = None
         self.breeding_species_title.setText(species)
         first = creatures[0]
         active = get_active_color_regions(first.get("species_path", ""), first.get("species_tag", ""), species)
@@ -739,7 +905,7 @@ class MainWindow(QMainWindow):
         options = self._breeding_color_options.get(region, {})
         if not options:
             return
-        popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
+        popup = ColorPickerPopup(self, Qt.Popup | Qt.FramelessWindowHint)
         popup.setObjectName("Panel")
         popup.setFixedWidth(5 * 58 + 6 * 5 + 16)
         outer = QVBoxLayout(popup)
@@ -748,18 +914,13 @@ class MainWindow(QMainWindow):
         clear = QPushButton("Any color · Clear")
         clear.setFixedHeight(28)
         outer.addWidget(clear)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        scroll.setFixedHeight(250)
         host = QWidget()
         grid = QGridLayout(host)
         grid.setContentsMargins(2, 2, 2, 2)
         grid.setSpacing(5)
         selected = self._breeding_targets.get(region)
         def pick(color_id):
+            self._breeding_preview = None
             popup.close()
             if color_id is None:
                 self._breeding_targets.pop(region, None)
@@ -775,24 +936,47 @@ class MainWindow(QMainWindow):
                 qcolor = QColor("#343B46")
             luminance = (0.299*qcolor.red() + 0.587*qcolor.green() + 0.114*qcolor.blue()) / 255
             foreground = "#111318" if luminance > 0.56 else "#FFFFFF"
-            tile = QPushButton(str(color_id))
+            tile = ColorSwatchButton(color_id)
             tile.setFixedSize(58, 42)
             border = "#55A7FF" if color_id == selected else "#657080"
             thickness = 3 if color_id == selected else 1
             tile.setStyleSheet(f"QPushButton {{ background:{qcolor.name()}; color:{foreground}; border:{thickness}px solid {border}; border-radius:5px; font-weight:700; }} QPushButton:hover {{ border:3px solid #80C0FF; }}")
             tile.setToolTip(data.get("ark_color_name") or f"ARK Color ID {color_id}")
+            tile.hovered.connect(lambda value, r=region: self.preview_breeding_color(r, value))
             tile.clicked.connect(lambda checked=False, value=color_id: pick(value))
             grid.addWidget(tile, index // 5, index % 5)
+        rows = (len(options) + 4) // 5
+        content_height = rows * 42 + max(0, rows - 1) * 5 + 4
+        screen = popup.screen().availableGeometry()
+        max_scroll_height = max(80, min(360, int(screen.height() * 0.55)))
+        scroll_height = min(content_height, max_scroll_height)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        scroll.setFixedHeight(scroll_height)
         scroll.setWidget(host)
         outer.addWidget(scroll)
+        popup.pointer_left.connect(lambda r=region: self.clear_breeding_preview(r))
         popup.adjustSize()
-        screen = popup.screen().availableGeometry()
         x = min(max(screen.left(), QCursor.pos().x()), screen.right() - popup.width())
         y = QCursor.pos().y() + 8
         if y + popup.height() > screen.bottom():
             y = max(screen.top(), QCursor.pos().y() - popup.height() - 8)
         popup.move(x, y)
         popup.show()
+
+    def preview_breeding_color(self, region, color_id):
+        if self._breeding_preview == (region, int(color_id)):
+            return
+        self._breeding_preview = (region, int(color_id))
+        self._request_breeding_portrait()
+
+    def clear_breeding_preview(self, region):
+        if getattr(self, "_breeding_preview", None) and self._breeding_preview[0] == region:
+            self._breeding_preview = None
+            self._request_breeding_portrait()
 
     def clear_breeding_targets(self):
         self._breeding_targets = {}
@@ -809,8 +993,9 @@ class MainWindow(QMainWindow):
         self.breeding_portrait.setText("Rendering target colors…")
         colors = {}
         creatures = self._breeding_species.get(getattr(self, "_breeding_current_species", ""), [])
+        preview = getattr(self, "_breeding_preview", None)
         for region in self._breeding_active_regions:
-            target = self._breeding_targets.get(region)
+            target = preview[1] if preview and preview[0] == region else self._breeding_targets.get(region)
             color = self._breeding_color_options.get(region, {}).get(target) if target is not None else None
             if color is None:
                 color = next((c["colors"].get(str(region), c["colors"].get(region)) for c in creatures

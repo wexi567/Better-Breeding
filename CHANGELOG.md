@@ -1,3 +1,9 @@
+## 0.1.26
+- Color picker height now adapts to the number of available colors, keeping five columns and scrolling only when needed.
+- Hovering a color swatch previews it directly on the creature artwork without committing the selection.
+- Added Quick Color with five ranked male/female pairings based on the probability of producing previously unseen region-color combinations.
+- Added an optional preference for offspring with the highest number of matching region colors.
+
 ## 0.1.25
 - Color Breeding color selector is now a compact five-column popup anchored to the cursor, with vertical scrolling.
 - Available target colors are merged from every creature of the selected species in Library, including payload, database color data, and raw export fallback.

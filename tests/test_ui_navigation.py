@@ -100,11 +100,16 @@ def test_import_refreshes_color_breeding_species_folders():
 
 def test_color_picker_uses_five_column_id_swatches():
     source = APP.read_text(encoding="utf-8")
-    assert 'tile = QPushButton(str(color_id))' in source
+    assert 'tile = ColorSwatchButton(color_id)' in source
     assert 'index // 5, index % 5' in source
-    assert 'QFrame(self, Qt.Popup | Qt.FramelessWindowHint)' in source
+    assert 'ColorPickerPopup(self, Qt.Popup | Qt.FramelessWindowHint)' in source
     assert 'QCursor.pos()' in source
     assert 'QScrollArea()' in source
+    assert 'content_height = rows * 42' in source
+    assert 'scroll_height = min(content_height, max_scroll_height)' in source
+    assert 'tile.hovered.connect' in source
+    assert 'def preview_breeding_color(self, region, color_id):' in source
+    assert 'preview = getattr(self, "_breeding_preview", None)' in source
 
 
 def test_breeding_colors_merge_payload_database_and_raw_export_sources():
@@ -149,3 +154,12 @@ def test_export_filenames_get_persistent_display_names():
     assert 'self._backfill_display_names(con)' in database
     assert '_EXPORT_NAME_RE' in database
     assert 'display_name=COALESCE(creatures.display_name,excluded.display_name)' in database
+
+
+def test_quick_color_tab_ranks_five_new_color_combinations_and_has_uniformity_option():
+    source = APP.read_text(encoding="utf-8")
+    assert 'self.main_tabs.addTab(page, "Quick Color")' in source
+    assert 'QCheckBox("Prefer more regions with the same color")' in source
+    assert 'rank_quick_color_pairs(creatures, self._quick_color_regions, prefer_uniform, 5)' in source
+    assert 'self.quick_color_table.setHorizontalHeaderLabels' in source
+    assert 'def show_quick_color_selection(self):' in source
