@@ -406,9 +406,12 @@ def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300
         ranked = sorted(color_options[region].items(),
                         key=lambda item: (-item[1]["count"], item[0]))
         ordered_options.append([color_id for color_id, _ in ranked[:8]])
+    product_limit = max(1200, int(limit) * 16)
     for combo in product(*ordered_options):
         if combo not in existing:
             candidates.add(tuple(combo))
+        if len(candidates) >= product_limit:
+            break
 
     def combo_score(combo):
         counts = {}
