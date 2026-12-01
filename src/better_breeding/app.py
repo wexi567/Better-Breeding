@@ -2276,7 +2276,7 @@ class MainWindow(QMainWindow):
             row_layout = QHBoxLayout(row_widget)
             row_layout.setContentsMargins(8, 3, 5, 3)
             row_layout.setSpacing(6)
-            creature_label = QLabel(f"{row['species']}  ·  {name}\\nLEVEL {level}  ·  {row['sex']}")
+            creature_label = QLabel(f"{row['species']}  ·  {name}\nLEVEL {level}  ·  {row['sex']}")
             creature_label.setWordWrap(True)
             creature_label.setStyleSheet("background:transparent;border:0;color:#C8D0DC;")
             row_layout.addWidget(creature_label, 1)
