@@ -11,7 +11,7 @@ from better_breeding.database import CreatureDatabase, APP_DIR
 from better_breeding.watcher import ExportWatcher
 from better_breeding.species_images import ensure_species_images
 from better_breeding.portraits import render_portrait
-from better_breeding.breeding import rank_breeding_pairs, stat_inheritance_preview, plan_color_breeding, rank_solid_color_lines
+from better_breeding.breeding import rank_breeding_pairs, stat_inheritance_preview, plan_color_breeding, rank_quick_color_variants
 
 DARK = """
 QWidget { background:#111318; color:#E7EAF0; font-family:'Segoe UI'; font-size:10pt; }
@@ -787,15 +787,17 @@ class MainWindow(QMainWindow):
         active = get_active_color_regions(first.get("species_path", ""), first.get("species_tag", ""), species)
         regions = list(range(6)) if active is None else list(active)
         self._quick_color_regions = regions
-        lines = rank_solid_color_lines(creatures, regions)
-        if not lines:
-            self.quick_color_summary.setText("No usable color data found in this species Library.")
+        normalized_species = (species or "").replace(" ", "").replace("-", "").lower()
+        allow_sexless = "maelizard" in normalized_species or "maeguana" in normalized_species
+        variants = rank_quick_color_variants(creatures, regions, allow_sexless=allow_sexless, limit=300)
+        self._quick_color_variants = variants
+        if not variants:
+            self.quick_color_summary.setText("No new offspring color combinations can be produced from this Library.")
             return
         self.quick_color_summary.setText(
-            f"{len(lines)} available color lines · sorted by the largest number of matching regions"
+            f"{len(variants)} possible new offspring variants · most solid color combinations first"
         )
-        for index, line in enumerate(lines):
-            creature = line["creature"]
+        for index, variant in enumerate(variants):
             card = QFrame()
             card.setObjectName("LibraryHero")
             card.setStyleSheet(
@@ -805,31 +807,29 @@ class MainWindow(QMainWindow):
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(10, 10, 10, 10)
             card_layout.setSpacing(6)
-            name = QLabel(creature.get("name") or "Unnamed")
+            name = QLabel(f"Variant {index + 1} · {species}")
             name.setStyleSheet("color:#F3F5F8;font-weight:600;")
             name.setWordWrap(True)
             card_layout.addWidget(name)
-            portrait = QLabel("Rendering creature…")
+            portrait = QLabel("Rendering offspring variant…")
             portrait.setAlignment(Qt.AlignCenter)
             portrait.setFixedSize(220, 150)
             portrait.setStyleSheet("background:#10151D;border:1px solid #303B49;border-radius:6px;color:#8995A6;")
             card_layout.addWidget(portrait, 0, Qt.AlignHCenter)
             solid = QLabel(
-                f"Dominant color ID {line['dominant_color_id']} · "
-                f"{line['dominant_count']}/{line['region_count']} regions"
+                f"Solid color: {variant['dominant_count']}/{variant['region_count']} regions · "
+                f"Color ID {variant['dominant_color_id']} · {variant['probability']:.1%} from best pair"
             )
             solid.setStyleSheet("color:#B8C5D5;font-size:9pt;")
             card_layout.addWidget(solid)
             swatches = QHBoxLayout()
             swatches.setSpacing(4)
             for region in regions:
-                color = line["colors"].get(region, {})
-                if not color:
-                    continue
+                color = variant["colors"].get(str(region), {})
                 swatch = QLabel(f"R{region}")
                 swatch.setAlignment(Qt.AlignCenter)
                 swatch.setFixedSize(38, 24)
-                swatch.setToolTip(f"Region {region} · Color ID {color.get('ark_color_id', '—')}")
+                swatch.setToolTip(f"Region {region} · Color ID {variant['combo'][region]}")
                 swatch.setStyleSheet(
                     f"background:{color.get('hex', '#303844')};color:#FFFFFF;"
                     "border:1px solid #647184;border-radius:4px;font-size:8pt;"
@@ -837,23 +837,48 @@ class MainWindow(QMainWindow):
                 swatches.addWidget(swatch)
             swatches.addStretch()
             card_layout.addLayout(swatches)
-            self.quick_color_grid.addWidget(card, index // 3, index % 3)
-            creature_id = creature.get("id", index)
-            self._quick_color_card_labels[creature_id] = portrait
-            worker = PortraitWorker(
-                creature_id, creature.get("species_tag", ""), species,
-                creature.get("species_path", ""), line["colors"], self
+            parents = QLabel(
+                f"{variant['male'].get('name', 'Parent 1')} + {variant['female'].get('name', 'Parent 2')}"
             )
+            parents.setStyleSheet("color:#91A1B5;font-size:8pt;")
+            parents.setWordWrap(True)
+            card_layout.addWidget(parents)
+            choose = QPushButton("Use this variant · open planner")
+            choose.setObjectName("Primary")
+            choose.clicked.connect(lambda checked=False, selected=variant: self.select_quick_color_variant(selected))
+            card_layout.addWidget(choose)
+            self.quick_color_grid.addWidget(card, index // 3, index % 3)
+            worker = PortraitWorker(index, first.get("species_tag", ""), species,
+                                    first.get("species_path", ""), variant["colors"], self)
             self._quick_color_workers.append(worker)
             worker.completed.connect(
-                lambda cid, image_bytes, message, label=portrait, token=render_id:
-                    self.apply_quick_color_gallery_portrait(cid, image_bytes, message, label, token)
+                lambda _cid, image_bytes, message, label=portrait, token=render_id:
+                    self.apply_quick_color_gallery_portrait(0, image_bytes, message, label, token)
             )
             worker.finished.connect(
-                lambda w=worker: self._quick_color_workers.remove(w)
-                if w in self._quick_color_workers else None
+                lambda w=worker: self._quick_color_workers.remove(w) if w in self._quick_color_workers else None
             )
             worker.start()
+
+    def select_quick_color_variant(self, variant):
+        """Send a selected Quick Color offspring combination to Color Breeding."""
+        species = self._quick_color_species
+        if not getattr(self, "_breeding_data_loaded", False):
+            self.refresh_color_breeding()
+        index = next((i for i in range(self.breeding_species_list.count())
+                      if self.breeding_species_list.item(i).data(Qt.UserRole) == species), -1)
+        if index < 0:
+            self.status.setText("This species is no longer available in your Library.")
+            return
+        self.breeding_species_list.setCurrentRow(index)
+        self._breeding_targets = {int(region): int(color_id) for region, color_id in variant["combo"].items()}
+        for region in range(6):
+            if region in self._breeding_active_regions:
+                self._update_breeding_region_button(region)
+        self._request_breeding_portrait()
+        self.calculate_color_breeding()
+        self.main_tabs.setCurrentWidget(self.color_breeding_page)
+        self.status.setText("Quick Color variant loaded into the Color Breeding planner.")
 
     def apply_quick_color_gallery_portrait(self, creature_id, image_bytes, message, label, render_id):
         if render_id != self._quick_color_portrait_request_id:
@@ -1215,7 +1240,9 @@ class MainWindow(QMainWindow):
             scene.addItem(card)
             self._planner_node_items[node_id] = card
 
-            title = QGraphicsTextItem(node["name"], card)
+            creature_data = node.get("creature") or {}
+            species_name = node.get("species") or creature_data.get("species") or self._breeding_current_species or "Creature"
+            title = QGraphicsTextItem(species_name, card)
             title.setDefaultTextColor(QColor("#F3F5F8"))
             title.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
             title.setPos(150, 10)
@@ -1224,7 +1251,8 @@ class MainWindow(QMainWindow):
 
             sex = node.get("sex", "unknown")
             sex_label = sex.upper() if sex in ("male", "female") else ""
-            origin_label = f"GENERATION {node['generation']}" if generated else "LIBRARY CREATURE"
+            origin_label = (f"GENERATION {node['generation']} · {node['name']}"
+                            if generated else f"LIBRARY · {node['name']}")
             if sex_label:
                 origin_label += f" · {sex_label}"
             subtitle = QGraphicsTextItem(origin_label, card)
@@ -1265,14 +1293,20 @@ class MainWindow(QMainWindow):
             portrait_worker.start()
 
             stat_points = creature_data.get("stat_points") or {}
-            stat_text = [f"{stat}: {int(stat_points[stat])}" for stat in ("Health", "Stamina", "Weight", "Melee Damage") if stat in stat_points]
+            stat_preview = node.get("stat_preview") or {}
+            if generated and stat_preview:
+                stat_text = [f"{stat}: {values['high']} / {values['low']} ({values['high_chance']:.0%} high)"
+                             for stat, values in stat_preview.items()]
+            else:
+                stat_text = [f"{stat}: {value}" for stat, value in stat_points.items()]
             if not stat_text:
-                stat_text = ["Wild stat allocation not simulated"] if generated else ["No stat allocation available"]
+                stat_text = ["Wild stat points unavailable"]
             stats_item = QGraphicsTextItem("\n".join(stat_text), card)
             stats_item.setDefaultTextColor(QColor("#C5CEDA"))
             stats_item.setFont(QFont("Segoe UI", 8))
             stats_item.setPos(150, 60)
             stats_item.setTextWidth(205)
+            stats_item.setToolTip("Wild stat allocations. Offspring show the higher/lower inherited values and chance.")
             stats_item.setAcceptedMouseButtons(Qt.NoButton)
             stats_item.setZValue(2)
 

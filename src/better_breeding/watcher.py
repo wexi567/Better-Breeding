@@ -14,6 +14,7 @@ class ExportWatcher(QThread):
         self.seen = {}
         self.pending = {}
         self._running = False
+        self._baseline_pending = True
 
     def start(self, priority=QThread.InheritPriority):
         self._running = True
@@ -28,6 +29,7 @@ class ExportWatcher(QThread):
         self.folder = Path(folder) if folder else Path()
         self.seen.clear()
         self.pending.clear()
+        self._baseline_pending = True
 
     def run(self):
         while self._running:
@@ -37,8 +39,13 @@ class ExportWatcher(QThread):
             self.msleep(self.interval_ms)
 
     def scan(self):
-        """Scan for stable new/changed exports; also kept callable for tests."""
+        """Establish a baseline on first scan; only later changes are auto-imported."""
         snapshot = self._snapshot()
+        if self._baseline_pending:
+            self.seen = snapshot
+            self.pending.clear()
+            self._baseline_pending = False
+            return
         for key, stamp in snapshot.items():
             if self.seen.get(key) == stamp:
                 self.pending.pop(key, None)

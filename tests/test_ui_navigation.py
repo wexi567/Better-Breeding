@@ -163,9 +163,10 @@ def test_quick_color_is_a_visual_gallery_ranked_by_solid_region_colors():
     source = APP.read_text(encoding="utf-8")
     assert 'self.main_tabs.addTab(page, "Quick Color")' in source
     assert 'self.quick_color_grid = QGridLayout(self.quick_color_grid_host)' in source
-    assert 'rank_solid_color_lines(creatures, regions)' in source
-    assert 'Dominant color ID' in source
-    assert 'def apply_quick_color_gallery_portrait' in source
+    assert 'rank_quick_color_variants(creatures, regions' in source
+    assert 'possible new offspring variants' in source
+    assert 'def select_quick_color_variant(self, variant):' in source
+    assert 'setCurrentWidget(self.color_breeding_page)' in source
     assert 'quick_color_table' not in source
 
 
@@ -261,3 +262,11 @@ def test_heavy_breeding_and_library_loading_is_lazy_on_tab_activation():
 def test_recent_export_refresh_uses_database_limit():
     source = APP.read_text(encoding="utf-8")
     assert 'self.db.list(self.search.text() if hasattr(self, "search") else "", limit=15)' in source
+
+
+def test_planner_cards_show_species_and_parental_stat_inheritance():
+    source = APP.read_text(encoding="utf-8")
+    assert 'species_name = node.get("species")' in source
+    assert 'node.get("stat_preview")' in source
+    assert 'high_chance' in source
+    assert 'Wild stat points unavailable' in source

@@ -187,7 +187,8 @@ def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2
         elif sex not in ("male", "female"):
             continue
         base.append({"node_id": f"base:{creature.get('id', index)}", "name": creature.get("name") or "Unnamed",
-                     "sex": sex, "generation": 0, "mask": _target_mask(creature, regions, target_ids),
+                     "species": creature.get("species") or "Creature", "sex": sex, "generation": 0,
+                     "mask": _target_mask(creature, regions, target_ids),
                      "probability": 1.0, "creature": creature, "parents": None, "conditional": 1.0})
     if allow_sexless:
         if len(base) < 2:
@@ -237,9 +238,27 @@ def plan_color_breeding(creatures, targets, max_generations=4, states_per_mask=2
                         continue
                     for offspring_sex in (("unknown",) if allow_sexless else ("male", "female")):
                         next_id += 1
+                        male_stats = (male.get("creature") or {}).get("stat_points") or {}
+                        female_stats = (female.get("creature") or {}).get("stat_points") or {}
+                        stat_preview = {}
+                        for stat in dict.fromkeys([*male_stats.keys(), *female_stats.keys()]):
+                            if stat not in male_stats or stat not in female_stats:
+                                continue
+                            try:
+                                male_value, female_value = float(male_stats[stat]), float(female_stats[stat])
+                            except (TypeError, ValueError):
+                                continue
+                            high, low = max(male_value, female_value), min(male_value, female_value)
+                            stat_preview[stat] = {
+                                "high": int(high) if high.is_integer() else round(high, 2),
+                                "low": int(low) if low.is_integer() else round(low, 2),
+                                "high_chance": 1.0 if high == low else 0.55,
+                            }
                         child = {"node_id": f"g{generation}:{next_id}", "name": f"X{generation}-{next_id}",
+                                 "species": male.get("species") or female.get("species") or "Creature",
                                  "sex": offspring_sex, "generation": generation, "mask": mask,
-                                 "probability": 0.0, "creature": {
+                                 "probability": 0.0, "stat_preview": stat_preview,
+                                 "creature": {
                                      "colors": {str(region): {"ark_color_id": target_ids[region]}
                                                 for i, region in enumerate(regions) if mask & (1 << i)},
                                      "stat_points": {}},
@@ -318,3 +337,59 @@ def rank_solid_color_lines(creatures, regions):
         str(item["creature"].get("name", "")).casefold()
     ))
     return ranked
+
+
+def rank_quick_color_variants(creatures, regions, allow_sexless=False, limit=300):
+    """Enumerate distinct new offspring color combinations, ranked by solid colors."""
+    regions = tuple(sorted(int(region) for region in regions))
+    if not regions:
+        return []
+    def combo_for(creature):
+        values = []
+        for region in regions:
+            color_id = _region_color(creature, region).get("ark_color_id")
+            if color_id is None:
+                return None
+            values.append(int(color_id))
+        return tuple(values)
+    existing = {combo for creature in creatures if (combo := combo_for(creature)) is not None}
+    if allow_sexless:
+        pool = list(creatures)
+        pairs = ((pool[i], pool[j]) for i in range(len(pool)) for j in range(i + 1, len(pool)))
+    else:
+        males = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "male"]
+        females = [c for c in creatures if str(c.get("sex", "")).strip().lower() == "female"]
+        pairs = ((male, female) for male in males for female in females)
+    variants = {}
+    for male, female in pairs:
+        male_combo, female_combo = combo_for(male), combo_for(female)
+        if male_combo is None or female_combo is None:
+            continue
+        outcomes = [((), 1.0, {})]
+        for region, male_id, female_id in zip(regions, male_combo, female_combo):
+            male_color, female_color = _region_color(male, region), _region_color(female, region)
+            choices = ((male_id, 1.0, male_color),) if male_id == female_id else (
+                (male_id, 0.5, male_color), (female_id, 0.5, female_color))
+            outcomes = [(prefix + (color_id,), chance * probability,
+                         {**colors, str(region): dict(color)})
+                        for prefix, chance, colors in outcomes
+                        for color_id, probability, color in choices]
+        for combo, probability, colors in outcomes:
+            if combo in existing or probability <= 0:
+                continue
+            counts = {}
+            for color_id in combo:
+                counts[color_id] = counts.get(color_id, 0) + 1
+            dominant_id, dominant_count = min(counts.items(), key=lambda item: (-item[1], item[0]))
+            current = variants.get(combo)
+            if current is None or probability > current["probability"]:
+                variants[combo] = {
+                    "combo": dict(zip(regions, combo)), "colors": colors,
+                    "male": male, "female": female, "probability": probability,
+                    "dominant_color_id": dominant_id, "dominant_count": dominant_count,
+                    "region_count": len(regions), "solid_ratio": dominant_count / len(regions),
+                }
+    ranked = list(variants.values())
+    ranked.sort(key=lambda item: (-item["dominant_count"], -item["solid_ratio"], -item["probability"],
+                                  tuple(item["combo"][region] for region in regions)))
+    return ranked[:max(1, int(limit))]

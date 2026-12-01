@@ -158,3 +158,30 @@ def test_solid_color_lines_ignore_missing_regions():
     assert len(ranked) == 1
     assert ranked[0]["region_count"] == 2
     assert ranked[0]["dominant_count"] == 2
+
+
+def test_quick_color_variants_enumerate_offspring_and_prioritize_solid_colors():
+    from better_breeding.breeding import rank_quick_color_variants
+    male = {"name": "Male", "sex": "male", "colors": {
+        "0": {"ark_color_id": 8, "hex": "#111111"},
+        "1": {"ark_color_id": 8, "hex": "#111111"},
+        "2": {"ark_color_id": 8, "hex": "#111111"}}}
+    female = {"name": "Female", "sex": "female", "colors": {
+        "0": {"ark_color_id": 8, "hex": "#111111"},
+        "1": {"ark_color_id": 9, "hex": "#222222"},
+        "2": {"ark_color_id": 9, "hex": "#222222"}}}
+    variants = rank_quick_color_variants([male, female], [0, 1, 2])
+    assert variants
+    assert all(len(item["combo"]) == 3 for item in variants)
+    assert variants[0]["dominant_count"] >= variants[-1]["dominant_count"]
+    assert any(item["combo"] == {0: 8, 1: 8, 2: 8} for item in variants)
+    assert all(item["probability"] > 0 for item in variants)
+
+
+def test_quick_color_variants_exclude_combinations_already_in_library():
+    from better_breeding.breeding import rank_quick_color_variants
+    male = {"sex": "male", "colors": {"0": {"ark_color_id": 1}}}
+    female = {"sex": "female", "colors": {"0": {"ark_color_id": 2}}}
+    child_existing = {"sex": "female", "colors": {"0": {"ark_color_id": 1}}}
+    variants = rank_quick_color_variants([male, female, child_existing], [0])
+    assert all(item["combo"][0] != 1 for item in variants)

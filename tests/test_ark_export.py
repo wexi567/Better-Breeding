@@ -292,10 +292,16 @@ def test_watcher_waits_for_stable_file_and_set_folder_does_not_scan(tmp_path):
     watcher = ExportWatcher(folder, interval_ms=100000)
     found = []
     watcher.discovered.connect(found.append)
+    watcher.scan()  # Existing files form the initial baseline.
+    assert found == []
+    watcher.scan()
+    assert found == []
+    new_export = folder / "new-creature.ini"
+    new_export.write_text(SAMPLE, encoding="utf-8")
     watcher.scan()
     assert found == []
     watcher.scan()
-    assert found == [str(export.resolve())]
+    assert found == [str(new_export.resolve())]
     watcher.scan()
     assert len(found) == 1
     new_folder = tmp_path / "other"
@@ -303,6 +309,10 @@ def test_watcher_waits_for_stable_file_and_set_folder_does_not_scan(tmp_path):
     (new_folder / "existing.ini").write_text(SAMPLE, encoding="utf-8")
     watcher.set_folder(new_folder)
     assert len(found) == 1
+    watcher.scan()  # Baseline the newly selected folder.
+    assert len(found) == 1
+    another = new_folder / "new.ini"
+    another.write_text(SAMPLE, encoding="utf-8")
     watcher.scan()
     assert len(found) == 1
     watcher.scan()

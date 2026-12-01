@@ -1,3 +1,10 @@
+## 0.1.31
+- Fixed startup stalls by establishing a background baseline for existing DinoExports; auto-import now processes only files created or changed after startup/folder selection.
+- Reworked Quick Color to enumerate possible new offspring color combinations from Library parent pairs, deduplicate variants, and rank the most solid (most active regions sharing one color) first.
+- Each Quick Color variant shows its generated portrait, region colors, best-pair probability and parent names; selecting it transfers all target regions into Color Breeding and opens the planner.
+- Planner cards now show the species name and individual/generation label; offspring cards display higher/lower inherited stat values with the 55% higher-value chance.
+- Expanded planner stat previews to include every stat available from both parents.
+
 ## 0.1.30
 - Reworked Quick Color into a visual gallery of Library color lines, prioritizing creatures with the highest number and proportion of matching active-region colors.
 - Each color-line card shows the creature portrait, dominant ARK color ID, region coverage and individual active-region swatches.
