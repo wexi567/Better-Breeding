@@ -293,53 +293,104 @@ class QuickColorGalleryWorker(QThread):
 class BreedingLibraryWorker(QThread):
     completed = Signal(dict)
     creature_loaded = Signal(dict)
-    def __init__(self, database, query="", parent=None):
+
+    def __init__(self, database, query="", cache_path=None, parent=None):
         super().__init__(parent)
         self.database, self.query = database, query
-    def run(self):
+        self.cache_path = Path(cache_path) if cache_path else None
+
+    def _emit_groups(self, creatures):
         groups = {}
+        for creature in creatures:
+            if self.isInterruptionRequested():
+                return {}
+            species = creature.get("species") or "Unknown species"
+            if self.query and self.query not in species.casefold():
+                continue
+            groups.setdefault(species, []).append(creature)
+            self.creature_loaded.emit(creature)
+        return dict(sorted(groups.items(), key=lambda x: x[0].casefold()))
+
+    def run(self):
         try:
+            signature = self.database.breeding_cache_signature()
+            if self.cache_path and self.cache_path.exists():
+                try:
+                    cached = json.loads(self.cache_path.read_text(encoding="utf-8"))
+                    if cached.get("version") == 1 and cached.get("signature") == signature:
+                        groups = self._emit_groups(cached.get("creatures") or [])
+                        if not self.isInterruptionRequested():
+                            self.completed.emit(groups)
+                        return
+                except (OSError, ValueError, TypeError):
+                    pass
+
+            all_creatures = []
             for row in self.database.list():
                 if self.isInterruptionRequested():
                     return
-                try: payload = json.loads(row.get("payload_json") or "{}")
-                except (TypeError, ValueError): payload = {}
+                try:
+                    payload = json.loads(row.get("payload_json") or "{}")
+                except (TypeError, ValueError):
+                    payload = {}
                 raw = payload.get("raw_text", "")
                 if raw:
                     try:
                         parsed = parse_export(raw, row.get("source_file") or "").to_dict()
-                        for key in ("stat_points","stat_point_ranges","stat_mutations","stats","species_path","species_tag"):
-                            if not payload.get(key) and parsed.get(key): payload[key] = parsed[key]
-                    except Exception: pass
+                        for key in ("stat_points", "stat_point_ranges", "stat_mutations", "stats", "species_path", "species_tag"):
+                            if not payload.get(key) and parsed.get(key):
+                                payload[key] = parsed[key]
+                    except Exception:
+                        pass
                 colors = {}
                 for source in (payload.get("colors"), row.get("colors_json")):
                     if isinstance(source, str):
-                        try: source = json.loads(source)
-                        except (TypeError, ValueError): source = {}
+                        try:
+                            source = json.loads(source)
+                        except (TypeError, ValueError):
+                            source = {}
                     if isinstance(source, dict):
                         for region, color in source.items():
-                            if isinstance(color, dict) and color.get("ark_color_id") is not None: colors[str(region)] = dict(color)
+                            if isinstance(color, dict) and color.get("ark_color_id") is not None:
+                                colors[str(region)] = dict(color)
                 if raw:
                     try:
                         for region, color in parse_color_regions(raw).items():
                             if isinstance(color, dict) and color.get("ark_color_id") is not None:
                                 colors[str(region)] = {**color, **colors.get(str(region), {})}
-                    except Exception: pass
+                    except Exception:
+                        pass
                 stats, mutations = payload.get("stat_points") or {}, payload.get("stat_mutations") or {}
-                if stats: stats = {k:max(0,int(v or 0)-int(mutations.get(k,0) or 0)) for k,v in stats.items()}
+                if stats:
+                    stats = {k: max(0, int(v or 0) - int(mutations.get(k, 0) or 0)) for k, v in stats.items()}
                 elif payload.get("stat_point_ranges"):
-                    stats = {k:(v.get("wild") or [0])[0] for k,v in payload["stat_point_ranges"].items()}
+                    stats = {k: (v.get("wild") or [0])[0] for k, v in payload["stat_point_ranges"].items()}
                 original = row.get("name")
                 name = ((row.get("display_name") or original) if CreatureDatabase._is_export_filename(original)
                         else original or row.get("display_name") or "Unnamed")
-                creature = {"id":row["id"],"name":name,"species":row.get("species") or "Unknown species",
-                    "sex":row.get("sex") or "Unknown","level":row.get("level"),"colors":colors,"stat_points":stats,
-                    "stats":payload.get("stats") or {},"species_path":payload.get("species_path",""),"species_tag":payload.get("species_tag","")}
-                if self.query and self.query not in creature["species"].casefold(): continue
-                groups.setdefault(creature["species"], []).append(creature)
-                self.creature_loaded.emit(creature)
-        except Exception: groups = {}
-        if not self.isInterruptionRequested(): self.completed.emit(dict(sorted(groups.items(), key=lambda x:x[0].casefold())))
+                all_creatures.append({
+                    "id": row["id"], "name": name, "species": row.get("species") or "Unknown species",
+                    "sex": row.get("sex") or "Unknown", "level": row.get("level"), "colors": colors,
+                    "stat_points": stats, "stats": payload.get("stats") or {},
+                    "species_path": payload.get("species_path", ""), "species_tag": payload.get("species_tag", "")
+                })
+            if self.isInterruptionRequested():
+                return
+            if self.cache_path:
+                try:
+                    self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = self.cache_path.with_suffix(".tmp")
+                    temporary.write_text(json.dumps({"version": 1, "signature": signature, "creatures": all_creatures},
+                                                    ensure_ascii=False), encoding="utf-8")
+                    temporary.replace(self.cache_path)
+                except (OSError, TypeError, ValueError):
+                    pass
+            groups = self._emit_groups(all_creatures)
+            if not self.isInterruptionRequested():
+                self.completed.emit(groups)
+        except Exception:
+            if not self.isInterruptionRequested():
+                self.completed.emit({})
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -1323,7 +1374,7 @@ class MainWindow(QMainWindow):
         self.breeding_species_list.clear()
         self.breeding_species_title.setText("Loading creature library…")
         self.breeding_species_list.setEnabled(True)
-        worker = BreedingLibraryWorker(self.db, self._breeding_query, self)
+        worker = BreedingLibraryWorker(self.db, self._breeding_query, APP_DIR / "breeding_library_cache.json", self)
         self._breeding_library_worker = worker
         worker.creature_loaded.connect(lambda creature, t=token: self._append_breeding_creature(t, creature))
         worker.completed.connect(lambda groups, t=token: self._finish_color_breeding_load(t, groups))
