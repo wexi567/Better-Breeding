@@ -1712,13 +1712,14 @@ class MainWindow(QMainWindow):
         active = get_active_color_regions(first.get("species_path", ""), first.get("species_tag", ""), species)
         self._breeding_active_regions = list(range(6)) if active is None else list(active)
         self._breeding_color_options = {}
-        palette = get_ark_color_palette()
         for region in range(6):
             button = self.breeding_region_buttons[region]
             enabled = region in self._breeding_active_regions
             button.setVisible(enabled)
             button.setEnabled(enabled)
-            options = {int(color_id): dict(color) for color_id, color in palette.items()} if enabled else {}
+            # Keep the original Library-based picker: only colors actually
+            # present on imported creatures of this species are selectable.
+            options = {}
             if enabled:
                 for creature in creatures:
                     color = creature["colors"].get(str(region), creature["colors"].get(region)) or {}
