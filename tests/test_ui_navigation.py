@@ -443,11 +443,11 @@ def test_theme_switch_recolors_local_panels_and_saved_planner_portraits():
 
 
 
-def test_color_breeding_and_quick_color_use_the_full_asa_palette():
+def test_quick_color_uses_full_asa_palette():
     source = APP.read_text(encoding="utf-8")
     parser = (APP.parents[0] / "ark_export.py").read_text(encoding="utf-8")
-    assert "get_ark_color_palette" in source
-    assert "options = {int(color_id): dict(color) for color_id, color in palette.items()} if enabled else {}" in source
+    assert "palette = get_ark_color_palette()" in source
+    assert "options = {int(color_id): dict(color) for color_id, color in palette.items()}" in source
     assert "def get_ark_color_palette():" in parser
     assert "ark_color_name" in parser
 
