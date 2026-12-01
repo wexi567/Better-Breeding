@@ -254,6 +254,38 @@ class PortraitWorker(QThread):
             self.completed.emit(self.creature_id, None, "Portrait unavailable — " + str(exc))
 
 
+class QuickColorGalleryWorker(QThread):
+    completed = Signal(int, object, str)
+
+    def __init__(self, tag, species, blueprint, variants, parent=None):
+        super().__init__(parent)
+        self.tag, self.species, self.blueprint = tag, species, blueprint
+        self.variants = variants
+
+    def run(self):
+        try:
+            art = ensure_species_images(self.tag, self.species, self.blueprint)
+            if not art:
+                for index, _colors in self.variants:
+                    self.completed.emit(index, None, "No ASA portrait found for this species")
+                return
+            for index, colors in self.variants:
+                try:
+                    rendered = render_portrait(art[0], art[1], colors)
+                    if rendered is None:
+                        self.completed.emit(index, None, "Portrait rendering unavailable")
+                        continue
+                    buffer = BytesIO()
+                    rendered.save(buffer, format="PNG")
+                    self.completed.emit(index, buffer.getvalue(), "")
+                except Exception as exc:
+                    self.completed.emit(index, None, "Portrait unavailable — " + str(exc))
+        except Exception as exc:
+            message = "Portrait unavailable — " + str(exc)
+            for index, _colors in self.variants:
+                self.completed.emit(index, None, message)
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -848,17 +880,23 @@ class MainWindow(QMainWindow):
             choose.clicked.connect(lambda checked=False, selected=variant: self.select_quick_color_variant(selected))
             card_layout.addWidget(choose)
             self.quick_color_grid.addWidget(card, index // 3, index % 3)
-            worker = PortraitWorker(index, first.get("species_tag", ""), species,
-                                    first.get("species_path", ""), variant["colors"], self)
-            self._quick_color_workers.append(worker)
-            worker.completed.connect(
-                lambda _cid, image_bytes, message, label=portrait, token=render_id:
-                    self.apply_quick_color_gallery_portrait(0, image_bytes, message, label, token)
-            )
-            worker.finished.connect(
-                lambda w=worker: self._quick_color_workers.remove(w) if w in self._quick_color_workers else None
-            )
-            worker.start()
+            self._quick_color_card_labels[index] = portrait
+
+        worker = QuickColorGalleryWorker(
+            first.get("species_tag", ""), species, first.get("species_path", ""),
+            [(index, variant["colors"]) for index, variant in enumerate(variants)], self
+        )
+        self._quick_color_workers.append(worker)
+        worker.completed.connect(
+            lambda index, image_bytes, message, token=render_id:
+                self.apply_quick_color_gallery_portrait(
+                    index, image_bytes, message, self._quick_color_card_labels.get(index), token
+                )
+        )
+        worker.finished.connect(
+            lambda w=worker: self._quick_color_workers.remove(w) if w in self._quick_color_workers else None
+        )
+        worker.start()
 
     def select_quick_color_variant(self, variant):
         """Send a selected Quick Color offspring combination to Color Breeding."""
@@ -881,7 +919,7 @@ class MainWindow(QMainWindow):
         self.status.setText("Quick Color variant loaded into the Color Breeding planner.")
 
     def apply_quick_color_gallery_portrait(self, creature_id, image_bytes, message, label, render_id):
-        if render_id != self._quick_color_portrait_request_id:
+        if render_id != self._quick_color_portrait_request_id or label is None:
             return
         if image_bytes:
             pixmap = QPixmap()
