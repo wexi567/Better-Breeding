@@ -1,3 +1,8 @@
+## 0.1.33
+- Rebuilt planner card details as embedded Qt widgets so species names, individual names, sex/generation and stat data render visibly beside each portrait.
+- Planner cards show wild stat points when available and clearly labelled exported stat values as a fallback when point allocations cannot be resolved.
+- Replaced Quick Color dropdown filters with six Color Breeding-style region swatches; multiple region targets can be selected independently and update the gallery immediately.
+
 ## 0.1.32
 - Added live Quick Color filters for a selected region/color and for a color appearing in any active region; both filters can be combined.
 - Reduced Quick Color gallery work by caching species data, limiting the initial variant calculation and rendering fewer portraits per refresh.
