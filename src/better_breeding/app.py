@@ -757,6 +757,29 @@ class MainWindow(QMainWindow):
         header.addWidget(self.quick_color_species_combo)
         header.addStretch()
         layout.addLayout(header)
+
+        filter_row = QHBoxLayout()
+        filter_row.addWidget(QLabel("Region"))
+        self.quick_color_region_filter = QComboBox()
+        self.quick_color_region_filter.addItem("Any region", -1)
+        for region in range(6):
+            self.quick_color_region_filter.addItem(f"Region {region}", region)
+        filter_row.addWidget(self.quick_color_region_filter)
+        filter_row.addWidget(QLabel("Color in region"))
+        self.quick_color_region_color_filter = QComboBox()
+        self.quick_color_region_color_filter.addItem("Any color", -1)
+        filter_row.addWidget(self.quick_color_region_color_filter)
+        filter_row.addWidget(QLabel("Color in any region"))
+        self.quick_color_any_color_filter = QComboBox()
+        self.quick_color_any_color_filter.addItem("Any color", -1)
+        filter_row.addWidget(self.quick_color_any_color_filter)
+        filter_row.addStretch()
+        layout.addLayout(filter_row)
+        self.quick_color_region_filter.currentIndexChanged.connect(self.update_quick_color_filter_options)
+        self.quick_color_region_filter.currentIndexChanged.connect(self.apply_quick_color_filters)
+        self.quick_color_region_color_filter.currentIndexChanged.connect(self.apply_quick_color_filters)
+        self.quick_color_any_color_filter.currentIndexChanged.connect(self.apply_quick_color_filters)
+
         self.quick_color_summary = QLabel("Select a species to browse its available color lines.")
         self.quick_color_summary.setObjectName("Muted")
         layout.addWidget(self.quick_color_summary)
@@ -805,14 +828,9 @@ class MainWindow(QMainWindow):
         creatures = self._breeding_species.get(species, [])
         self._quick_color_species = species
         self._quick_color_portrait_request_id += 1
-        render_id = self._quick_color_portrait_request_id
-        while self.quick_color_grid.count():
-            item = self.quick_color_grid.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-        self._quick_color_card_labels = {}
         if not creatures:
+            self._quick_color_variants = []
+            self._render_quick_color_variants([])
             self.quick_color_summary.setText("No creatures available for this species.")
             return
         first = creatures[0]
@@ -821,15 +839,79 @@ class MainWindow(QMainWindow):
         self._quick_color_regions = regions
         normalized_species = (species or "").replace(" ", "").replace("-", "").lower()
         allow_sexless = "maelizard" in normalized_species or "maeguana" in normalized_species
-        variants = rank_quick_color_variants(creatures, regions, allow_sexless=allow_sexless, limit=300)
-        self._quick_color_variants = variants
-        if not variants:
-            self.quick_color_summary.setText("No new offspring color combinations can be produced from this Library.")
+        self._quick_color_variants = rank_quick_color_variants(
+            creatures, regions, allow_sexless=allow_sexless, limit=120
+        )
+        self.quick_color_region_filter.blockSignals(True)
+        self.quick_color_region_filter.clear()
+        self.quick_color_region_filter.addItem("Any region", -1)
+        for region in regions:
+            self.quick_color_region_filter.addItem(f"Region {region}", region)
+        self.quick_color_region_filter.setCurrentIndex(0)
+        self.quick_color_region_filter.blockSignals(False)
+        self.update_quick_color_filter_options()
+        self.apply_quick_color_filters()
+
+    def update_quick_color_filter_options(self, *_):
+        if not hasattr(self, "_quick_color_species"):
+            return
+        creatures = self._breeding_species.get(self._quick_color_species, [])
+        selected_region = self.quick_color_region_filter.currentData()
+        region_ids, any_ids = set(), set()
+        for creature in creatures:
+            for region in self._quick_color_regions:
+                color_id = (creature.get("colors", {}).get(str(region), {}) or {}).get("ark_color_id")
+                if color_id is not None:
+                    any_ids.add(int(color_id))
+                    if selected_region is not None and int(selected_region) == region:
+                        region_ids.add(int(color_id))
+        def refill(combo, values):
+            previous = combo.currentData()
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem("Any color", -1)
+            for color_id in sorted(values):
+                combo.addItem(f"ID {color_id}", color_id)
+            index = combo.findData(previous)
+            combo.setCurrentIndex(index if index >= 0 else 0)
+            combo.blockSignals(False)
+        refill(self.quick_color_region_color_filter, region_ids)
+        refill(self.quick_color_any_color_filter, any_ids)
+
+    def apply_quick_color_filters(self, *_):
+        variants = getattr(self, "_quick_color_variants", [])
+        region = self.quick_color_region_filter.currentData()
+        region_color = self.quick_color_region_color_filter.currentData()
+        any_color = self.quick_color_any_color_filter.currentData()
+        filtered = []
+        for variant in variants:
+            combo = variant.get("combo", {})
+            if region_color not in (None, -1):
+                if region in (None, -1) or combo.get(int(region)) != int(region_color):
+                    continue
+            if any_color not in (None, -1) and int(any_color) not in combo.values():
+                continue
+            filtered.append(variant)
+        self._render_quick_color_variants(filtered)
+
+    def _render_quick_color_variants(self, variants):
+        self._quick_color_portrait_request_id += 1
+        render_id = self._quick_color_portrait_request_id
+        while self.quick_color_grid.count():
+            item = self.quick_color_grid.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._quick_color_card_labels = {}
+        total = len(variants)
+        shown = variants[:48]
+        if not shown:
+            self.quick_color_summary.setText("No variants match the selected color filters.")
             return
         self.quick_color_summary.setText(
-            f"{len(variants)} possible new offspring variants · most solid color combinations first"
+            f"{total} matching offspring variants · showing {len(shown)} · most solid combinations first"
         )
-        for index, variant in enumerate(variants):
+        for index, variant in enumerate(shown):
             card = QFrame()
             card.setObjectName("LibraryHero")
             card.setStyleSheet(
@@ -839,9 +921,8 @@ class MainWindow(QMainWindow):
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(10, 10, 10, 10)
             card_layout.setSpacing(6)
-            name = QLabel(f"Variant {index + 1} · {species}")
+            name = QLabel(f"Variant {index + 1} · {self._quick_color_species}")
             name.setStyleSheet("color:#F3F5F8;font-weight:600;")
-            name.setWordWrap(True)
             card_layout.addWidget(name)
             portrait = QLabel("Rendering offspring variant…")
             portrait.setAlignment(Qt.AlignCenter)
@@ -856,7 +937,7 @@ class MainWindow(QMainWindow):
             card_layout.addWidget(solid)
             swatches = QHBoxLayout()
             swatches.setSpacing(4)
-            for region in regions:
+            for region in self._quick_color_regions:
                 color = variant["colors"].get(str(region), {})
                 swatch = QLabel(f"R{region}")
                 swatch.setAlignment(Qt.AlignCenter)
@@ -882,9 +963,10 @@ class MainWindow(QMainWindow):
             self.quick_color_grid.addWidget(card, index // 3, index % 3)
             self._quick_color_card_labels[index] = portrait
 
+        first = self._breeding_species.get(self._quick_color_species, [{}])[0]
         worker = QuickColorGalleryWorker(
-            first.get("species_tag", ""), species, first.get("species_path", ""),
-            [(index, variant["colors"]) for index, variant in enumerate(variants)], self
+            first.get("species_tag", ""), self._quick_color_species, first.get("species_path", ""),
+            [(index, variant["colors"]) for index, variant in enumerate(shown)], self
         )
         self._quick_color_workers.append(worker)
         worker.completed.connect(
@@ -936,10 +1018,27 @@ class MainWindow(QMainWindow):
         return original or row.get("display_name") or "Unnamed"
 
     def _breeding_payload(self, row):
+        payload_json = row.get("payload_json") or "{}"
         try:
-            payload = json.loads(row.get("payload_json") or "{}")
+            cache = getattr(self, "_breeding_payload_cache", None)
+            if cache is None:
+                self._breeding_payload_cache = {}
+                cache = self._breeding_payload_cache
+            cached = cache.get(row["id"])
+            if cached and cached[0] == payload_json:
+                return cached[1]
+            payload = json.loads(payload_json)
         except (TypeError, ValueError):
             payload = {}
+        if payload.get("raw_text"):
+            try:
+                extracted = parse_export(payload["raw_text"], row.get("source_file") or "").to_dict()
+                for key in ("stat_points", "stat_point_ranges", "stat_mutations", "stats",
+                            "species_path", "species_tag"):
+                    if not payload.get(key) and extracted.get(key):
+                        payload[key] = extracted[key]
+            except Exception:
+                pass
         colors = {}
         for source in (payload.get("colors"), row.get("colors_json")):
             if isinstance(source, str):
@@ -962,12 +1061,14 @@ class MainWindow(QMainWindow):
                      for key, value in stats.items()}
         elif payload.get("stat_point_ranges"):
             stats = {key: (value.get("wild") or [0])[0] for key, value in payload["stat_point_ranges"].items()}
-        return {
+        result = {
             "id": row["id"], "name": self.display_creature_name(row), "species": row.get("species") or "Unknown species",
             "sex": row.get("sex") or "Unknown", "level": row.get("level"), "colors": colors,
             "stat_points": stats, "stats": payload.get("stats") or {},
             "species_path": payload.get("species_path", ""), "species_tag": payload.get("species_tag", ""),
         }
+        self._breeding_payload_cache[row["id"]] = (payload_json, result)
+        return result
 
     def _handle_main_tab_changed(self, index):
         page = self.main_tabs.widget(index)
@@ -1283,9 +1384,11 @@ class MainWindow(QMainWindow):
             title = QGraphicsTextItem(species_name, card)
             title.setDefaultTextColor(QColor("#F3F5F8"))
             title.setFont(QFont("Segoe UI", 11, QFont.DemiBold))
-            title.setPos(150, 10)
+            title.setPos(146, 10)
+            title.setTextWidth(214)
+            title.setOpacity(1.0)
             title.setAcceptedMouseButtons(Qt.NoButton)
-            title.setZValue(2)
+            title.setZValue(10)
 
             sex = node.get("sex", "unknown")
             sex_label = sex.upper() if sex in ("male", "female") else ""
@@ -1296,9 +1399,11 @@ class MainWindow(QMainWindow):
             subtitle = QGraphicsTextItem(origin_label, card)
             subtitle.setDefaultTextColor(QColor("#91A1B5"))
             subtitle.setFont(QFont("Segoe UI", 8))
-            subtitle.setPos(150, 34)
+            subtitle.setPos(146, 34)
+            subtitle.setTextWidth(214)
+            subtitle.setOpacity(1.0)
             subtitle.setAcceptedMouseButtons(Qt.NoButton)
-            subtitle.setZValue(2)
+            subtitle.setZValue(10)
 
             portrait_item = QGraphicsPixmapItem(QPixmap(), card)
             portrait_item.setAcceptedMouseButtons(Qt.NoButton)
@@ -1342,11 +1447,12 @@ class MainWindow(QMainWindow):
             stats_item = QGraphicsTextItem("\n".join(stat_text), card)
             stats_item.setDefaultTextColor(QColor("#C5CEDA"))
             stats_item.setFont(QFont("Segoe UI", 8))
-            stats_item.setPos(150, 60)
-            stats_item.setTextWidth(205)
+            stats_item.setPos(146, 60)
+            stats_item.setTextWidth(214)
+            stats_item.setOpacity(1.0)
             stats_item.setToolTip("Wild stat allocations. Offspring show the higher/lower inherited values and chance.")
             stats_item.setAcceptedMouseButtons(Qt.NoButton)
-            stats_item.setZValue(2)
+            stats_item.setZValue(10)
 
             chip_x, chip_y = 12, 174
             for region in getattr(self, "_breeding_active_regions", range(6)):
