@@ -1089,6 +1089,7 @@ class MainWindow(QMainWindow):
         self._quick_color_workers = []
         self._quick_color_rank_workers = []
         self._quick_color_rank_token = 0
+        self._quick_color_rank_cache = {}
         self._quick_color_portrait_request_id = 0
         self._quick_color_card_labels = {}
         self._quick_color_card_widgets = {}
@@ -1168,9 +1169,13 @@ class MainWindow(QMainWindow):
         token = self._quick_color_rank_token
         for worker in tuple(self._quick_color_rank_workers):
             worker.requestInterruption()
+        cached_variants = self._quick_color_rank_cache.get(species)
+        if cached_variants is not None:
+            self._finish_quick_color_ranking(token, cached_variants)
+            return
         self._quick_color_variants = []
         self.quick_color_summary.setText(
-            f"Searching multi-generation breeding routes using {len(creatures)} Library creatures…"
+            f"Searching multi-generation breeding routes using up to 6 of {len(creatures)} Library creatures…"
         )
         worker = QuickColorRankingWorker(token, creatures, regions, allow_sexless, self)
         self._quick_color_rank_workers.append(worker)
@@ -1185,6 +1190,7 @@ class MainWindow(QMainWindow):
         if token != getattr(self, "_quick_color_rank_token", None):
             return
         self._quick_color_variants = variants
+        self._quick_color_rank_cache[self._quick_color_species] = variants
         self._render_quick_color_variants(variants[:48])
         self.apply_quick_color_filters()
 
@@ -1632,6 +1638,8 @@ class MainWindow(QMainWindow):
         self._breeding_previous_species = getattr(self, "_breeding_current_species", "") or self.breeding_species_title.text()
         self._breeding_query = self.breeding_search.text().strip().casefold()
         self._breeding_species = {}
+        if hasattr(self, "_quick_color_rank_cache"):
+            self._quick_color_rank_cache.clear()
         self.breeding_species_list.clear()
         self.breeding_species_title.setText("Loading creature library…")
         self.breeding_species_list.setEnabled(True)
