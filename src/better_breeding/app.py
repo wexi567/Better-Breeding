@@ -758,10 +758,12 @@ class MainWindow(QMainWindow):
         if species_names:
             self.show_quick_color_species(self.quick_color_species_combo.currentIndex())
         else:
-            self._quick_color_pairs = []
-            self.quick_color_table.setRowCount(0)
-            self.quick_color_portrait.clear()
-            self.quick_color_portrait.setText("Your library is empty")
+            self._quick_color_card_labels = {}
+            while self.quick_color_grid.count():
+                item = self.quick_color_grid.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
             self.quick_color_summary.setText("No species in your Library")
 
     def show_quick_color_species(self, index):
@@ -1468,7 +1470,7 @@ class MainWindow(QMainWindow):
                     return "—"
                 try:
                     number = float(value)
-                    return str(int(number)) if number.is_integer() else str(round(number))
+                    return str(int(number)) if float(value).is_integer() else str(round(number))
                 except (TypeError, ValueError):
                     return str(value)
             for col, value in enumerate((name, display_points(male_value), display_points(female_value))):

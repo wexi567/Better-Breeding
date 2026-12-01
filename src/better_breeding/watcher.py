@@ -33,31 +33,35 @@ class ExportWatcher(QThread):
 
     def run(self):
         while self._running:
-            snapshot = self._snapshot()
             if self._baseline_pending:
                 # Existing exports are already represented in the local library;
                 # establish a baseline without reparsing the entire folder at startup.
-                self.seen = snapshot
+                self.seen = self._snapshot()
                 self._baseline_pending = False
             else:
-                for key, stamp in snapshot.items():
-                    if self.seen.get(key) == stamp:
-                        self.pending.pop(key, None)
-                        continue
-                    previous_stamp, count = self.pending.get(key, (None, 0))
-                    count = count + 1 if previous_stamp == stamp else 1
-                    self.pending[key] = (stamp, count)
-                    if count >= self.stable_scans:
-                        self.seen[key] = stamp
-                        self.pending.pop(key, None)
-                        self.discovered.emit(key)
-                for key in list(self.pending):
-                    if key not in snapshot:
-                        self.pending.pop(key, None)
-                for key in list(self.seen):
-                    if key not in snapshot:
-                        self.seen.pop(key, None)
+                self.scan()
             self.msleep(self.interval_ms)
+
+    def scan(self):
+        """Scan for stable new/changed exports; also kept callable for tests."""
+        snapshot = self._snapshot()
+        for key, stamp in snapshot.items():
+            if self.seen.get(key) == stamp:
+                self.pending.pop(key, None)
+                continue
+            previous_stamp, count = self.pending.get(key, (None, 0))
+            count = count + 1 if previous_stamp == stamp else 1
+            self.pending[key] = (stamp, count)
+            if count >= self.stable_scans:
+                self.seen[key] = stamp
+                self.pending.pop(key, None)
+                self.discovered.emit(key)
+        for key in list(self.pending):
+            if key not in snapshot:
+                self.pending.pop(key, None)
+        for key in list(self.seen):
+            if key not in snapshot:
+                self.seen.pop(key, None)
 
     def _snapshot(self):
         if not self.folder.is_dir():
