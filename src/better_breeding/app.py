@@ -2491,6 +2491,7 @@ class MainWindow(QMainWindow):
         )
 
     def _create_collection_card(self, row, kind):
+        row = dict(row)
         item = QListWidgetItem()
         item.setData(Qt.UserRole, row['id'])
         card = QFrame()
