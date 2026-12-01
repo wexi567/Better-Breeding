@@ -270,3 +270,19 @@ def test_planner_cards_show_species_and_parental_stat_inheritance():
     assert 'node.get("stat_preview")' in source
     assert 'high_chance' in source
     assert 'Wild stat points unavailable' in source
+
+\n\ndef test_planner_cards_use_embedded_visible_details_and_stat_value_fallback():
+    source = APP.read_text(encoding="utf-8")
+    assert "QGraphicsProxyWidget(card)" in source
+    assert "identity_label = QLabel" in source
+    assert "EXPORTED STAT VALUES · POINTS UNAVAILABLE" in source
+    assert "Wild stat points unavailable" in source
+
+
+def test_quick_color_uses_color_breeding_style_independent_region_targets():
+    source = APP.read_text(encoding="utf-8")
+    assert "self.quick_color_region_buttons = {}" in source
+    assert "def choose_quick_color_region(self, region):" in source
+    assert "def clear_quick_color_targets(self):" in source
+    assert "all(variant.get(\"combo\", {}).get(region) == color_id" in source
+    assert "grid.addWidget(tile, index // 5, index % 5)" in source

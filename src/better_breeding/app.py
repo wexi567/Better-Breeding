@@ -1475,7 +1475,7 @@ class MainWindow(QMainWindow):
                               if stat not in ("Torpidity", "Water", "Temperature", "Fortitude", "Crafting Skill")][:6]
                 stat_heading = "EXPORTED STAT VALUES · POINTS UNAVAILABLE"
             if not stat_lines:
-                stat_lines = ["No stat data in this export"]
+                stat_lines = ["Wild stat points unavailable · no exported stat values"]
             panel = QWidget()
             panel.setFixedSize(214, 154)
             panel.setStyleSheet("background:#111923;border:1px solid #344355;border-radius:5px;")
