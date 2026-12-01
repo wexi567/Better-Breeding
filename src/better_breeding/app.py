@@ -1072,6 +1072,8 @@ class MainWindow(QMainWindow):
         self.render_breeding_plan()
 
     def render_breeding_plan(self):
+        self._planner_render_id = getattr(self, "_planner_render_id", 0) + 1
+        render_id = self._planner_render_id
         scene = self.breeding_plan_scene
         scene.clear()
         plan = getattr(self, "_breeding_plan", None)
@@ -1177,7 +1179,8 @@ class MainWindow(QMainWindow):
             )
             self._planner_portrait_workers.append(portrait_worker)
             portrait_worker.completed.connect(
-                lambda _node, image_bytes, _message, item=portrait_item: self.apply_planner_portrait(item, image_bytes)
+                lambda _node, image_bytes, _message, item=portrait_item, token=render_id:
+                    self.apply_planner_portrait(item, image_bytes, token)
             )
             portrait_worker.finished.connect(
                 lambda worker=portrait_worker: self._planner_portrait_workers.remove(worker)
@@ -1226,9 +1229,8 @@ class MainWindow(QMainWindow):
             f"{plan['generations']} generation(s) · {plan['probability']:.1%} chance of the target colors"
         )
 
-    @staticmethod
-    def apply_planner_portrait(item, image_bytes):
-        if not image_bytes:
+    def apply_planner_portrait(self, item, image_bytes, render_id):
+        if render_id != getattr(self, "_planner_render_id", 0) or not image_bytes:
             return
         pixmap = QPixmap()
         if pixmap.loadFromData(image_bytes, "PNG"):

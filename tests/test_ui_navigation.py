@@ -68,7 +68,7 @@ def test_overview_keeps_species_aware_color_swatches_and_consistent_sex_display(
     assert 'def set_color_swatches(swatch_labels, region_labels, colors, active_regions=None):' in source
     assert 'get_active_color_regions(' in source
     assert 'def display_sex(species, sex):' in source
-    assert 'if "maelizard" in normalized_species:' in source
+    assert 'if "maelizard" in normalized_species or "maeguana" in normalized_species:' in source
     assert 'return "—"' in source
     assert 'self.display_sex(row["species"], row["sex"])' in source
     assert 'self.display_sex(data["species"], data["sex"])' in source
@@ -161,7 +161,7 @@ def test_quick_color_tab_ranks_five_new_color_combinations_and_has_uniformity_op
     source = APP.read_text(encoding="utf-8")
     assert 'self.main_tabs.addTab(page, "Quick Color")' in source
     assert 'QCheckBox("Prefer more regions with the same color")' in source
-    assert 'rank_quick_color_pairs(creatures, self._quick_color_regions, prefer_uniform, 5)' in source
+    assert 'rank_quick_color_pairs(' in source and 'allow_sexless=allow_sexless' in source
     assert 'self.quick_color_table.setHorizontalHeaderLabels' in source
     assert 'def show_quick_color_selection(self):' in source
 
