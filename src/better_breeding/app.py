@@ -2536,31 +2536,18 @@ remove footer X duplicate        self.library_open_button = QPushButton("Full ex
         if not hasattr(self, "library_list"):
             return
         self._library_data_dirty = False
-        query = self.library_search.text() if hasattr(self, "library_search") else ""
-        rows = self.db.list(query)
-        self.library_count.setText(f"{len(rows)} creatures")
+        rows = self.db.list(self.library_search.text() if hasattr(self, "library_search") else "")
+        self.library_count.setText("{} creatures".format(len(rows)))
         previous_id = self._library_selected_id
         self.library_list.blockSignals(True)
         self.library_list.clear()
+        for key in [key for key in self._collection_thumb_labels if key[0] == "library"]:
+            self._collection_thumb_labels.pop(key, None)
         selected_row = -1
         for index, row in enumerate(rows):
-            name = self.display_creature_name(row)
-            level = row["level"] or "?"
-            item = QListWidgetItem()
-            item.setData(Qt.UserRole, row["id"])
+            item, card = self._create_collection_card(row, "library")
             self.library_list.addItem(item)
-            row_widget = QWidget()
-            row_layout = QHBoxLayout(row_widget)
-            row_layout.setContentsMargins(8, 3, 5, 3)
-            row_layout.setSpacing(6)
-            creature_label = QLabel(f"{row['species']}  ·  {name}\nLEVEL {level}  ·  {row['sex']}")
-            creature_label.setWordWrap(True)
-            creature_label.setStyleSheet("background:transparent;border:0;color:#C8D0DC;")
-            row_layout.addWidget(creature_label, 1)
-            # Deletion is available in the selected-creature detail footer,
-            # keeping the collection list and its scrollbar visually clean.
-            item.setSizeHint(row_widget.sizeHint())
-            self.library_list.setItemWidget(item, row_widget)
+            self.library_list.setItemWidget(item, card)
             if row["id"] == previous_id:
                 selected_row = index
         if rows and selected_row < 0:
@@ -2821,74 +2808,42 @@ remove footer X duplicate        self.library_open_button = QPushButton("Full ex
 
     def refresh(self, select_id=None):
         rows = self.db.list(self.search.text() if hasattr(self, "search") else "", limit=15)
-        self.table.setRowCount(len(rows))
-        self.count_label.setText(f"{len(rows)} latest exports")
-        for r, row in enumerate(rows):
-            colors = json.loads(row["colors_json"])
-            try:
-                stored_payload = json.loads(row["payload_json"])
-                if stored_payload.get("raw_text"):
-                    colors = parse_color_regions(stored_payload["raw_text"])
-            except Exception:
-                pass
-            values = [row["species"], self.display_creature_name(row), row["level"] or "—", self.display_sex(row["species"], row["sex"])]
-            for c, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
-                item.setData(Qt.UserRole, row["id"])
-                self.table.setItem(r, c, item)
-            delete_button = QPushButton("×")
-            delete_button.setFixedSize(25, 25)
-            delete_button.setToolTip("Remove creature from Library")
-            delete_button.setStyleSheet("QPushButton { background:#7B2630;color:white;border:1px solid #B94450;border-radius:5px;font-weight:800;padding:0; } QPushButton:hover { background:#A83240; }")
-            delete_button.clicked.connect(lambda checked=False, cid=row["id"]: self.delete_creature(cid))
-            self.table.setCellWidget(r, 4, delete_button)
+        self.count_label.setText("{} latest exports".format(len(rows)))
+        self.table.blockSignals(True)
+        self.table.clear()
+        for key in [key for key in self._collection_thumb_labels if key[0] == "recent"]:
+            self._collection_thumb_labels.pop(key, None)
+        selected_row = -1
+        for index, row in enumerate(rows):
+            item, card = self._create_collection_card(row, "recent")
+            self.table.addItem(item)
+            self.table.setItemWidget(item, card)
             if select_id and row["id"] == select_id:
-                self.table.selectRow(r)
-        if not rows or (not select_id and not self.table.selectionModel().selectedRows()):
+                selected_row = index
+        if rows and selected_row < 0:
+            selected_row = 0
+        if selected_row >= 0:
+            self.table.setCurrentRow(selected_row)
+        self.table.blockSignals(False)
+        if selected_row >= 0:
+            self.show_selected()
+        else:
+            self._recent_selected_id = None
+            self.recent_delete_button.setEnabled(False)
             self.clear_detail()
         if self.main_tabs.currentWidget() is self.library_page:
             self.refresh_library()
         else:
             self._library_data_dirty = True
 
-    def clear_detail(self):
-        self._portrait_request_id = None
-        self.detail_title.setText("Select a creature")
-        self.detail_sub.setText("Import an ARK export to begin.")
-        self.creature_meta.setText("Imprint: —    •    Mutations: —")
-        self.portrait.clear()
-        self.portrait.setText("Species portrait not installed")
-        self.stats_text.clear()
-        self.points_table.setRowCount(0)
-        self.allocation_summary.setText("Stat point allocation will appear here.")
-        self.ancestry_text.clear()
-        self.raw_text.clear()
-        self.set_color_swatches(self.color_labels, self.color_region_labels, {})
-
-
-    def apply_portrait_result(self, creature_id, image_bytes, message):
-        if creature_id != self._portrait_request_id:
-            return
-        if image_bytes:
-            pixmap = QPixmap()
-            if pixmap.loadFromData(image_bytes, "PNG"):
-                self.portrait.setPixmap(pixmap)
-                self.portrait.setText("")
-                return
-            message = "Downloaded portrait could not be decoded"
-        self.portrait.setPixmap(QPixmap())
-        self.portrait.setText(message or "Portrait unavailable")
-
-    def _cleanup_portrait_worker(self, worker):
-        if worker in self._portrait_workers:
-            self._portrait_workers.remove(worker)
-
     def show_selected(self):
-        selected = self.table.selectionModel().selectedRows()
-        if not selected:
+        item = self.table.currentItem()
+        if item is None:
             return
-        row = self.table.item(selected[0].row(), 0)
-        self.show_creature(self.db.get(row.data(Qt.UserRole)))
+        creature_id = item.data(Qt.UserRole)
+        self._recent_selected_id = creature_id
+        self.recent_delete_button.setEnabled(True)
+        self.show_creature(self.db.get(creature_id))
 
     def show_creature(self, data):
         if not data:
