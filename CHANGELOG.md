@@ -1,3 +1,9 @@
+## 0.1.36
+- Color Breeding now streams each parsed creature into the species list as soon as it is ready, rather than waiting for the entire library to finish.
+- Species list counts render on a real second line; the list stays usable during background loading.
+- Planner cards show a compact em dash instead of the misleading "SEX —" label when sex is unavailable or not applicable.
+- Refresh requests received during a load are queued and processed after the current load, so newly imported creatures are not silently missed.
+
 ## 0.1.35
 - Removed Movement Speed from planner node summaries and kept the separate stat table beneath the planner hidden.
 - Expanded Quick Color to six independent Any Region filters plus six numbered region filters; multiple Any Region color requirements are combined.
