@@ -368,12 +368,17 @@ class BreedingLibraryWorker(QThread):
                 original = row.get("name")
                 name = ((row.get("display_name") or original) if CreatureDatabase._is_export_filename(original)
                         else original or row.get("display_name") or "Unnamed")
-                all_creatures.append({
+                creature = {
                     "id": row["id"], "name": name, "species": row.get("species") or "Unknown species",
                     "sex": row.get("sex") or "Unknown", "level": row.get("level"), "colors": colors,
                     "stat_points": stats, "stats": payload.get("stats") or {},
                     "species_path": payload.get("species_path", ""), "species_tag": payload.get("species_tag", "")
-                })
+                }
+                all_creatures.append(creature)
+                species = creature["species"]
+                if not self.query or self.query in species.casefold():
+                    groups.setdefault(species, []).append(creature)
+                    self.creature_loaded.emit(creature)
             if self.isInterruptionRequested():
                 return
             if self.cache_path:
