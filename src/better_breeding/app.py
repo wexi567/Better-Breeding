@@ -457,6 +457,7 @@ class MainWindow(QMainWindow):
             "Arctic": ("#111820","#0A1118","#1B2935","#2B4B60","#67BCEB","#328EBB","#1D2D3A","#38566A"),
         }
         colors = palettes.get(name, palettes["Midnight Blue"])
+        previous_theme = getattr(self, "_theme_colors", {})
         self._theme_colors = {
             "window": colors[1], "base": colors[0], "panel": colors[2],
             "selection": colors[3], "accent": colors[4], "primary": colors[5],
@@ -471,7 +472,13 @@ class MainWindow(QMainWindow):
             "#171E28": colors[6], "#181C24": colors[2], "#293544": colors[7],
             "#303B49": colors[7], "#303846": colors[7], "#29313D": colors[7],
             "#303844": colors[7], "#465061": colors[7],
+            "#171B22": colors[6], "#1D232D": colors[2], "#202936": colors[7],
+            "#2A313D": colors[7],
         }
+        for key, new_color in self._theme_colors.items():
+            old_color = previous_theme.get(key)
+            if old_color and old_color != new_color:
+                replacements[old_color] = new_color
         for widget in self.findChildren(QWidget):
             local = widget.styleSheet()
             updated = local
