@@ -326,6 +326,7 @@ class BreedingLibraryWorker(QThread):
                     pass
 
             all_creatures = []
+            groups = {}
             for row in self.database.list():
                 if self.isInterruptionRequested():
                     return
@@ -390,7 +391,7 @@ class BreedingLibraryWorker(QThread):
                     temporary.replace(self.cache_path)
                 except (OSError, TypeError, ValueError):
                     pass
-            groups = self._emit_groups(all_creatures)
+            groups = dict(sorted(groups.items(), key=lambda x: x[0].casefold()))
             if not self.isInterruptionRequested():
                 self.completed.emit(groups)
         except Exception:
